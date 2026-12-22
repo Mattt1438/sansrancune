@@ -1,0 +1,144 @@
+// API de Sans rancune. Les fichiers du jeu sont servis directement par Cloudflare ; seul /api/* passe ici.
+import { allowed, beaten, publicKey, raw, remind } from './push.js';
+const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // sans I, O, 0, 1 : un code se dicte sans erreur
+const MAX_CREW = 50, GAME = /^[a-z]{2,20}$/, OPENING = 20261221;
+class Refus extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+const same = n => n.normalize('NFKD').replace(/[\p{M}\s]/gu, '').toLowerCase();   // « Élodie » et « elodie » sont le même nom
+const json = (data, status = 200) => Response.json(data, { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+const int = (v, lo, hi) => { if (!Number.isInteger(v) || v < lo || v > hi) throw new Refus(400, 'Score invalide.'); return v; };
+const dayNum = d => Date.UTC(Math.floor(d / 1e4), Math.floor(d / 100) % 100 - 1, d % 100) / 864e5;
+const isDay = d => { const t = new Date(dayNum(d) * 864e5); return t.getUTCFullYear() * 1e4 + (t.getUTCMonth() + 1) * 100 + t.getUTCDate() === d; };
+function text(v, max, what) {
+  const s = typeof v === 'string' ? v.normalize('NFC').replace(/\s+/g, ' ').replace(/(?!\u200d)\p{C}/gu, '').trim() : '';
+  if (!s.replace(/\u200d/g, '') || [...s].length > max) throw new Refus(400, `${what} : entre 1 et ${max} caractères.`);
+  return s;
+}
+async function body(req) {
+  const s = await req.text(); if (s.length > 12000) throw new Refus(413, 'Trop long.');
+  try { const d = JSON.parse(s); if (d && typeof d === 'object') return d; } catch (e) {}
+  throw new Refus(400, 'Demande illisible.');
+}
+const code = () => [...crypto.getRandomValues(new Uint8Array(6))].map(b => ALPHA[b & 31]).join('');
+
+async function route(req, env, path, ctx) {
+  const token = /^Bearer ([0-9a-f]{48})$/.exec(req.headers.get('authorization') || '')?.[1];
+  if (!(await env.LIMIT.limit({ key: req.headers.get('cf-connecting-ip') || 'local' })).success) throw new Refus(429, 'Doucement. Réessaie dans une minute.');
+  if (!token) throw new Refus(401, 'Joueur inconnu.');
+  const device = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)))].map(b => b.toString(16).padStart(2, '0')).join('');
+  const q = (sql, ...a) => env.DB.prepare(sql).bind(...a), key = req.method + ' ' + path;
+  const me = (await q('SELECT player FROM devices WHERE id = ?', device).first())?.player || device;
+  let m;
+
+  // Un nom = un joueur. Reprendre un nom existant demande `claim` : l'appareil rejoint ce joueur et y verse ses propres scores.
+  // Sans mot de passe, c'est un choix : on se fait confiance entre amis. ponytail: lit tous les noms, indexer un nom normalisé au-delà de quelques milliers de joueurs.
+  if (key === 'PUT /me') {
+    const b = await body(req), name = text(b.name, 16, 'Surnom');
+    const twin = (await q('SELECT id, name FROM players WHERE id <> ? ORDER BY created', me).all()).results.find(p => same(p.name) === same(name));
+    if (twin && b.claim !== true) throw new Refus(409, 'Ce nom est déjà pris.');
+    if (twin) {
+      await env.DB.batch([
+        q(`INSERT INTO scores (day, player, game, first, best, tries, time) SELECT day, ?1, game, first, best, tries, time FROM scores WHERE player = ?2
+          ON CONFLICT (day, player) DO UPDATE SET best = max(best, excluded.best), tries = tries + excluded.tries, time = time + excluded.time WHERE game = excluded.game`, twin.id, me),
+        q('DELETE FROM scores WHERE player = ?', me), q('UPDATE feedback SET player = ? WHERE player = ?', twin.id, me), q('UPDATE devices SET player = ? WHERE player = ?', twin.id, me), q('UPDATE subs SET player = ? WHERE player = ?', twin.id, me),
+        q('DELETE FROM players WHERE id = ?', me), q('INSERT OR REPLACE INTO devices (id, player) VALUES (?, ?)', device, twin.id)]);
+      return { name: twin.name };
+    }
+    await q('INSERT INTO players (id, name) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name', me, name).run();
+    return { name };
+  }
+  // Un avis n'exige ni nom ni équipage.
+  if (key === 'POST /feedback') {
+    const b = await body(req), kind = b.kind, game = b.game ?? null, rating = b.rating ?? null;
+    if (!['jeu', 'idee', 'bug'].includes(kind)) throw new Refus(400, 'Type d’avis invalide.');
+    if (game !== null && !(typeof game === 'string' && GAME.test(game))) throw new Refus(400, 'Jeu invalide.');
+    if (rating !== null && ![1, 2, 3].includes(rating)) throw new Refus(400, 'Note invalide.');
+    const msg = kind === 'jeu' && rating && !String(b.text || '').trim() ? '' : text(b.text, 1000, 'Message');
+    const context = kind === 'bug' && b.context ? text(b.context, 300, 'Contexte') : '';
+    if ((await q('SELECT count(*) AS n FROM feedback WHERE player = ? AND created > unixepoch() - 86400', me).first()).n >= 30) throw new Refus(429, 'Merci, c’est noté. Reviens demain pour la suite.');
+    await q('INSERT INTO feedback (player, kind, game, rating, text, context) VALUES (?, ?, ?, ?, ?, ?)', me, kind, game, kind === 'jeu' ? rating : null, msg, context).run();
+    return { ok: true };
+  }
+  const player = await q('SELECT name FROM players WHERE id = ?', me).first();
+  if (!player) throw new Refus(401, 'Joueur inconnu.');
+  if (key === 'GET /me') return { name: player.name, days: (await q('SELECT day, game, first, best, tries, time FROM scores WHERE player = ?', me).all()).results };
+
+  // Notifications. PUT sert aussi à rattacher un navigateur déjà abonné au joueur actuel.
+  if (key === 'GET /push') return { key: publicKey(env) };
+  if (key === 'PUT /push') {
+    const b = await body(req), s = [b.endpoint, b.p256dh, b.auth, b.tz]; let ok = s.every(v => typeof v === 'string' && v.length < 1000) && allowed(b.endpoint);
+    try { ok &&= raw(b.p256dh).length === 65 && raw(b.auth).length === 16 && !!new Intl.DateTimeFormat('fr', { timeZone: b.tz }); } catch (e) { ok = false; }
+    if (!ok) throw new Refus(400, 'Notifications impossibles sur ce navigateur.');
+    await q('INSERT INTO subs (endpoint, player, p256dh, auth, tz) VALUES (?, ?, ?, ?, ?) ON CONFLICT (endpoint) DO UPDATE SET player = excluded.player, p256dh = excluded.p256dh, auth = excluded.auth, tz = excluded.tz', b.endpoint, me, b.p256dh, b.auth, b.tz).run();
+    return { ok: true };
+  }
+  if (key === 'DELETE /push') { await q('DELETE FROM subs WHERE endpoint = ? AND player = ?', String((await body(req)).endpoint), me).run(); return { ok: true }; }
+
+  if (key === 'POST /scores') {
+    const list = (await body(req)).scores, now = Date.now() / 864e5;
+    if (!Array.isArray(list) || !list.length || list.length > 50) throw new Refus(400, 'Scores invalides.');
+    const seen = new Set();
+    const line = b => {
+      // Un jour local peut être en avance sur UTC. Les jours passés sont acceptés : on garde les records d'avant l'équipage.
+      if (!Number.isInteger(b?.day) || !isDay(b.day) || b.day < OPENING || dayNum(b.day) > now + 0.6 || seen.has(b.day)) throw new Refus(400, 'Jour invalide.');
+      seen.add(b.day);
+      if (typeof b.game !== 'string' || !GAME.test(b.game)) throw new Refus(400, 'Jeu invalide.');
+      const first = int(b.first, 0, 1e7);
+      // Idempotent : renvoyer un résultat ne change rien, et le premier score est définitif.
+      return q(`INSERT INTO scores (day, player, game, first, best, tries, time) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (day, player) DO UPDATE SET best = max(best, excluded.best), tries = max(tries, excluded.tries), time = max(time, excluded.time)
+        WHERE game = excluded.game AND (excluded.best > best OR excluded.tries > tries OR excluded.time > time)`, b.day, me, b.game, first, int(b.best, first, 1e7), int(b.tries, 1, 1e5), int(b.time, 0, 172800));
+    };
+    // Une journée refusée (horloge déréglée) ne doit pas bloquer les autres : on dit lesquelles sont gardées.
+    const rows = [], kept = []; let refus;
+    for (const b of list) try { rows.push(line(b)); kept.push(b.day); } catch (e) { if (!(e instanceof Refus)) throw e; refus = e; }
+    if (!rows.length) throw refus;
+    const last = list.filter(b => kept.includes(b.day)).reduce((a, b) => b.day > a.day ? b : a);   // seul le jour en cours peut doubler quelqu'un
+    const old = (await q('SELECT best FROM scores WHERE day = ? AND player = ?', last.day, me).first())?.best ?? -1;
+    await env.DB.batch(rows);
+    if (last.best > old && env.VAPID) ctx.waitUntil(beaten(env, me, player.name, { ...last, old }).catch(e => console.error(e)));
+    return { kept };
+  }
+  // Classement commun à tous les joueurs. ponytail: 100 premiers seulement, ajouter la ligne du joueur s'il est au-delà.
+  if ((m = /^GET \/board\/(\d{8}|records\/[a-z]{2,20})$/.exec(key))) {
+    const { results } = m[1].startsWith('records/') ? await q(`SELECT p.name, s.game, max(s.best) AS best, s.day, sum(s.tries) AS tries, sum(s.time) AS time, s.player = ?1 AS me
+      FROM scores s JOIN players p ON p.id = s.player WHERE s.game = ?2 GROUP BY s.player ORDER BY best DESC, s.day LIMIT 100`, me, m[1].slice(8)).all()
+      : await q(`SELECT p.name, s.game, s.first, s.best, s.tries, s.time, s.player = ?1 AS me FROM scores s JOIN players p ON p.id = s.player
+      WHERE s.day = ?2 ORDER BY s.best DESC, s.first DESC, s.tries, s.time LIMIT 100`, me, +m[1]).all();
+    return { rows: results.map(r => ({ ...r, me: !!r.me })) };
+  }
+  // Équipages (classements privés) : prêts et testés, mais l'app ne les propose pas pour l'instant.
+  if (key === 'POST /crews') {
+    const name = text((await body(req)).name, 20, 'Nom'), c = code();
+    await env.DB.batch([q('INSERT INTO crews (code, name) VALUES (?, ?)', c, name), q('INSERT INTO members (crew, player) VALUES (?, ?)', c, me)]);
+    return { code: c, name };
+  }
+  if ((m = /^POST \/crews\/([A-Z0-9]{6})\/join$/.exec(key))) {
+    const crew = await q('SELECT code, name, (SELECT count(*) FROM members WHERE crew = code) AS n FROM crews WHERE code = ?', m[1]).first();
+    if (!crew) throw new Refus(404, 'Aucun équipage avec ce code.');
+    if (crew.n >= MAX_CREW) throw new Refus(409, 'Cet équipage est complet.');
+    await q('INSERT OR IGNORE INTO members (crew, player) VALUES (?, ?)', m[1], me).run();
+    return { code: crew.code, name: crew.name };
+  }
+  if ((m = /^DELETE \/crews\/([A-Z0-9]{6})\/me$/.exec(key))) { await q('DELETE FROM members WHERE crew = ? AND player = ?', m[1], me).run(); return { ok: true }; }
+  if ((m = /^GET \/crews\/([A-Z0-9]{6})\/(\d{8}|records\/[a-z]{2,20})$/.exec(key))) {
+    const crew = await q('SELECT name, (SELECT count(*) FROM members WHERE crew = code) AS n FROM crews WHERE code = ? AND EXISTS (SELECT 1 FROM members WHERE crew = code AND player = ?)', m[1], me).first();
+    if (!crew) throw new Refus(403, 'Tu ne fais pas partie de cet équipage.');
+    // Records de tous les temps : la meilleure journée de chacun sur ce jeu (avec max(), SQLite rend le `day` de cette ligne).
+    const { results } = m[2].startsWith('records/') ? await q(`SELECT p.name, s.game, max(s.best) AS best, s.day, sum(s.tries) AS tries, sum(s.time) AS time, s.player = ?1 AS me
+      FROM members m JOIN scores s ON s.player = m.player AND s.game = ?3 JOIN players p ON p.id = m.player WHERE m.crew = ?2 GROUP BY s.player ORDER BY best DESC, s.day`, me, m[1], m[2].slice(8)).all()
+      : await q(`SELECT p.name, s.game, s.first, s.best, s.tries, s.time, s.player = ?1 AS me FROM members m JOIN scores s ON s.player = m.player AND s.day = ?3 JOIN players p ON p.id = m.player
+      WHERE m.crew = ?2 ORDER BY s.best DESC, s.first DESC, s.tries, s.time`, me, m[1], +m[2]).all();
+    return { name: crew.name, members: crew.n, rows: results.map(r => ({ ...r, me: !!r.me })) };
+  }
+  throw new Refus(404, 'Introuvable.');
+}
+
+export default {
+  async scheduled(event, env) { await remind(env, new Date(event.scheduledTime)); },
+  async fetch(req, env, ctx) {
+    const { pathname } = new URL(req.url);
+    if (!pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
+    try { return json(await route(req, env, pathname.slice(4), ctx)); }
+    catch (e) { if (e instanceof Refus) return json({ error: e.message }, e.status); console.error(e); return json({ error: 'Erreur du serveur.' }, 500); }
+  },
+};

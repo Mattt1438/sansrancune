@@ -1,0 +1,96 @@
+import { rng } from '../core.js';
+
+// Catalogue et calendrier. Un jeu sans `load` est annoncé mais pas encore jouable.
+// pal : fond du jeu (bg), fond des écrans s'il doit être plus foncé (ui), encre (texte), accent (bouton) et son texte (on), mer/terre/sommets (planète).
+// perTry : nouvelle donne à chaque essai, la même pour tous (casse-têtes à solution). hand : 'tire', 'tient' ou 'tape', le geste que montre la main de départ.
+// direct : le premier toucher joue déjà le coup (sinon il ne fait que lancer un jeu de tape).
+export const GAMES = {
+  // Arcade : un geste, un perso, un score en mètres ou en points
+  lancer: { name: 'Lancer de Pépin', family: 'Arcade', unit: 'm', rule: 'Tape pour lâcher Pépin.', gesture: 'tape',
+    pal: { ui: '#1262c4', bg: '#3aa0ff', ink: '#ffffff', accent: '#ff8a2b', on: '#2b1000', land: '#f2f7ff', sea: '#9fd0ff', high: '#ffffff' }, load: () => import('./lancer.js') },
+  tremplin: { name: 'Tremplin', family: 'Arcade', unit: 'm', rule: 'Maintiens pour t’accroupir, relâche au bord.', gesture: 'tape', direct: true,
+    pal: { ui: '#7a2a8c', bg: '#b44ac0', ink: '#ffffff', accent: '#ffe14d', on: '#3a2500', land: '#ffd0ec', sea: '#8e3aa6', high: '#ffffff' }, load: () => import('./tremplin.js') },
+  curling: { name: 'Curling lunaire', family: 'Arcade', rule: 'Lance, puis frotte la glace.', gesture: 'glisse',
+    pal: { ui: '#1f5fa8', bg: '#8fd0ff', ink: '#ffffff', accent: '#ff5a4d', on: '#2a0400', land: '#ffffff', sea: '#5aa9e6', high: '#e6f6ff' }, load: () => import('./curling.js') },
+  golf: { name: 'Golf de cratère', family: 'Arcade', rule: 'Tire en arrière, vise, lâche.', gesture: 'glisse',
+    pal: { ui: '#1d6b34', bg: '#3fae5a', ink: '#ffffff', accent: '#ffffff', on: '#14502a', land: '#c8f27a', sea: '#2a8a45', high: '#f4ffd0' }, load: () => import('./golf.js') },
+  penalty: { name: 'Penalty orbital', family: 'Arcade', rule: 'Glisse du ballon au but, courbe le tir.', gesture: 'glisse',
+    pal: { ui: '#0c6b4f', bg: '#17a877', ink: '#ffffff', accent: '#ffd84a', on: '#2e2300', land: '#d8ff9a', sea: '#0b7a58', high: '#ffffff' }, load: () => import('./penalty.js') },
+  rover: { name: 'Rover fou', family: 'Arcade', unit: 'm', rule: 'Maintiens pour accélérer.', gesture: 'tape', direct: true,
+    pal: { ui: '#a8430f', bg: '#ff8f3f', ink: '#ffffff', accent: '#ffffff', on: '#8a350a', land: '#ffcf8a', sea: '#c9581c', high: '#fff1d6' }, load: () => import('./rover.js') },
+  arc: { name: 'Vent solaire', family: 'Arcade', rule: 'Tire, vise contre le vent, lâche.', gesture: 'glisse', hand: 'tire',
+    pal: { bg: '#ffb3a1', ink: '#4a1530', accent: '#a3154f', on: '#ffffff', land: '#ff7d6b', sea: '#f08f86', high: '#ffe9d6' }, load: () => import('./arc.js') },
+  sumo: { name: 'Sumo spatial', family: 'Arcade', rule: 'Glisse pour pousser, lâche pour bloquer.', gesture: 'glisse',
+    pal: { ui: '#8a1f5c', bg: '#e0529a', ink: '#ffffff', accent: '#fff06a', on: '#352a00', land: '#ffc2dd', sea: '#b8357a', high: '#ffffff' }, load: () => import('./sumo.js') },
+  fronde: { name: 'Fronde', family: 'Arcade', rule: 'Tape pour sauter d’une orbite à l’autre.', gesture: 'tape', direct: true,
+    pal: { bg: '#1c2350', ink: '#ffffff', accent: '#6be8ff', on: '#06222b', land: '#ff7ab8', sea: '#121738', high: '#ffd1e6' }, load: () => import('./fronde.js') },
+  alunissage: { name: 'Alunissage', family: 'Arcade', rule: 'Appuie pour freiner, pose-toi sur la cible.', gesture: 'tape', direct: true,
+    pal: { bg: '#d9dcef', ink: '#262048', accent: '#e8481f', on: '#1a0500', land: '#a9afd6', sea: '#bfc4e2', high: '#ffffff' }, load: () => import('./alunissage.js') },
+  // Pub : ceux qu'on voit dans les pubs, mais pour vrai
+  essaim: { name: 'Essaim', family: 'Pub', rule: 'Glisse, fais grossir l’essaim, évite les scies.', gesture: 'glisse',
+    pal: { ui: '#087376', bg: '#0fa3a3', ink: '#ffffff', accent: '#ffd23f', on: '#3a2500', land: '#ffd23f', sea: '#0b7285', high: '#fff3c4' }, load: () => import('./essaim.js') },
+  trounoir: { name: 'Trou noir', family: 'Pub', rule: 'Glisse et avale tout, sauf les mines.', gesture: 'glisse',
+    pal: { bg: '#ffc02e', ink: '#2a1240', accent: '#2a1240', on: '#ffffff', land: '#ff6b4a', sea: '#e89a00', high: '#fff0c2' }, load: () => import('./trounoir.js') },
+  goupilles: { name: 'Goupilles', family: 'Pub', rule: 'Remplis la navette, une goupille à la fois.', gesture: 'tape', direct: true, perTry: true,
+    pal: { bg: '#2b3a8f', ink: '#ffffff', accent: '#ff8a55', on: '#2b0d00', land: '#ff9a5c', sea: '#1f2a6b', high: '#ffe0c2' }, load: () => import('./goupilles.js') },
+  rempart: { name: 'Rempart', family: 'Pub', rule: 'Trace un trait pour protéger Pépin.', gesture: 'glisse',
+    pal: { bg: '#fff1c9', ink: '#3a2412', accent: '#d9341f', on: '#ffffff', land: '#9ad66b', sea: '#f2d58a', high: '#ffffff' }, load: () => import('./rempart.js') },
+  cascade: { name: 'Cascade', family: 'Pub', rule: 'Glisse pour viser, lâche pour verser.', gesture: 'glisse',
+    pal: { ui: '#5b2bb0', bg: '#9a5cff', ink: '#ffffff', accent: '#5dffb0', on: '#00301b', land: '#ffd36b', sea: '#7238d1', high: '#fff2cc' }, load: () => import('./cascade.js') },
+  boule: { name: 'Boule de neige', family: 'Pub', rule: 'Roule, grossis, écrase plus petit que toi.', gesture: 'glisse',
+    pal: { bg: '#dff3ff', ink: '#17355c', accent: '#d8255e', on: '#ffffff', land: '#ffffff', sea: '#a9d8f5', high: '#7fc48a' }, load: () => import('./boule.js') },
+  passerelle: { name: 'Passerelle', family: 'Pub', rule: 'Glisse, ramasse des planches, franchis le vide.', gesture: 'glisse',
+    pal: { bg: '#8fe3e8', ink: '#12324a', accent: '#ff6d80', on: '#3a000c', land: '#ffe08a', sea: '#4fc3cf', high: '#ffffff' }, load: () => import('./passerelle.js') },
+  tour: { name: 'La tour', family: 'Pub', rule: 'Tape plus petit que toi pour grossir.', gesture: 'tape', direct: true,
+    pal: { bg: '#f3e3c3', ink: '#3a1f4d', accent: '#7a3ff2', on: '#ffffff', land: '#e0a84f', sea: '#cdb98f', high: '#ffffff' }, load: () => import('./tour.js') },
+  lavage: { name: 'Grand lavage', family: 'Pub', rule: 'Glisse le jet, livre des engins propres.', gesture: 'glisse',
+    pal: { bg: '#7fe0c3', ink: '#0e3a3a', accent: '#0e3a3a', on: '#ffffff', land: '#ffffff', sea: '#4fc4a5', high: '#ffe27a' }, load: () => import('./lavage.js') },
+  peinture: { name: 'Coup de peinture', family: 'Pub', rule: 'Glisse pour rouler et peindre tout le sol.', gesture: 'glisse', perTry: true,
+    pal: { bg: '#ffd9ec', ink: '#4b1246', accent: '#6a1fd0', on: '#ffffff', land: '#ff8fc4', sea: '#f5b5d6', high: '#8fe8ff' }, load: () => import('./peinture.js') },
+  // Casse-tête
+  carrousel: { name: 'Carrousel', family: 'Casse-tête', rule: 'Tape une pile pour la mettre en orbite.', gesture: 'tape', direct: true,
+    pal: { ui: '#c23327', bg: '#ff6f59', ink: '#ffffff', accent: '#ffffff', on: '#8f1f1a', land: '#ffe08a', sea: '#c93f3a', high: '#fff6de' }, load: () => import('./carrousel.js') },
+  fioles: { name: 'Fioles', family: 'Casse-tête', rule: 'Tape une fiole, puis verse dans une autre.', gesture: 'tape', direct: true, perTry: true,
+    pal: { bg: '#123f46', ink: '#ffffff', accent: '#ffc857', on: '#332100', land: '#4fd1b5', sea: '#0b2c31', high: '#c8fff0' }, load: () => import('./fioles.js') },
+  bouchon: { name: 'Bouchon', family: 'Casse-tête', rule: 'Tape un vaisseau dont la voie est libre.', gesture: 'tape', direct: true,
+    pal: { bg: '#5a35c9', ink: '#ffffff', accent: '#3ff0c0', on: '#06352a', land: '#ff9ad5', sea: '#3f229a', high: '#ffe3f5' }, load: () => import('./bouchon.js') },
+  boulons: { name: 'Boulons', family: 'Casse-tête', rule: 'Tape les boulons des couleurs demandées.', gesture: 'tape', direct: true,
+    pal: { bg: '#b9e86b', ink: '#1d3b12', accent: '#1d3b12', on: '#ffffff', land: '#ffb84d', sea: '#8ac43d', high: '#fffbd6' }, load: () => import('./boulons.js') },
+  echeveau: { name: 'Écheveau', family: 'Casse-tête', rule: 'Déplace les bouts pour démêler les câbles.', gesture: 'glisse', perTry: true,
+    pal: { bg: '#37304a', ink: '#ffffff', accent: '#ff9d5c', on: '#2e1200', land: '#b9a5ff', sea: '#272136', high: '#ffe1c9' }, load: () => import('./echeveau.js') },
+  soute: { name: 'Soute', family: 'Casse-tête', rule: 'Remplis la soute. Tape un bagage : il tourne.', gesture: 'glisse', perTry: true,
+    pal: { bg: '#e9c79a', ink: '#3b2010', accent: '#1c5fae', on: '#ffffff', land: '#c98a4b', sea: '#d8ae78', high: '#fff3df' }, load: () => import('./soute.js') },
+  aiguillage: { name: 'Aiguillage', family: 'Casse-tête', rule: 'Tape les aiguillages, chaque wagon à sa gare.', gesture: 'tape', direct: true,
+    pal: { bg: '#b7d88a', ink: '#22361a', accent: '#b3261e', on: '#ffffff', land: '#7fb050', sea: '#93bd62', high: '#f4ffd9' }, load: () => import('./aiguillage.js') },
+  triplette: { name: 'Triplette', family: 'Casse-tête', rule: 'Tape trois pareils avant que le plateau déborde.', gesture: 'tape', direct: true, perTry: true,
+    pal: { ui: '#14609a', bg: '#35a7f0', ink: '#ffffff', accent: '#ffe45c', on: '#2e2600', land: '#ffb27a', sea: '#1b7fc4', high: '#fff0dd' }, load: () => import('./triplette.js') },
+  fusion: { name: 'Fusion', family: 'Casse-tête', rule: 'Vise, lâche, fusionne les planètes pareilles.', gesture: 'glisse', hand: 'tape',
+    pal: { bg: '#2a1452', ink: '#ffffff', accent: '#ff7edb', on: '#33002a', land: '#7ee0ff', sea: '#1b0c38', high: '#ffe9a8' }, load: () => import('./fusion.js') },
+  balance: { name: 'Balance', family: 'Casse-tête', rule: 'Accroche tout pour que le mobile reste droit.', gesture: 'glisse', perTry: true,
+    pal: { bg: '#f7a7a0', ink: '#451420', accent: '#451420', on: '#ffffff', land: '#fff0d9', sea: '#e88a84', high: '#ffffff' }, load: () => import('./balance.js') },
+};
+for (const id in GAMES) GAMES[id].id = id;
+
+// Calendrier. Ne JAMAIS modifier une saison entamée : ajouter une saison datée plus tard.
+// Ainsi un téléphone pas encore à jour joue le même jeu que les autres, et l'historique ne bouge pas.
+export const SEASONS = [
+  { from: 20261221, games: ['lancer', 'essaim', 'trounoir', 'carrousel'] },
+  { from: 20261225, games: ['tremplin', 'golf', 'rover', 'goupilles', 'passerelle', 'tour', 'boulons', 'bouchon',
+    'penalty', 'sumo', 'alunissage', 'rempart', 'cascade', 'boule', 'fioles', 'triplette', 'curling',
+    'arc', 'fronde', 'lavage', 'peinture', 'echeveau', 'soute', 'aiguillage', 'fusion', 'balance'] },
+  // Listes en toutes lettres : ajouter un jeu à GAMES ne doit pas changer une saison entamée. Ordre choisi pour qu'un jeu revienne après 20 jours au moins.
+  { from: 20270120, games: ['sumo', 'bouchon', 'tour', 'goupilles', 'alunissage', 'lavage', 'lancer', 'penalty', 'rover', 'golf',
+    'fronde', 'curling', 'echeveau', 'essaim', 'boulons', 'fusion', 'aiguillage', 'cascade', 'triplette', 'tremplin',
+    'boule', 'arc', 'trounoir', 'peinture', 'fioles', 'passerelle', 'balance', 'soute', 'carrousel', 'rempart'] },
+];
+
+export const dayNum = d => Math.round(Date.UTC(Math.floor(d / 10000), Math.floor(d / 100) % 100 - 1, d % 100) / 864e5);
+export const numDay = n => { const d = new Date(n * 864e5); return d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate(); };
+export function gameOf(day) {
+  const s = SEASONS.findLast(s => s.from <= day) || SEASONS[0], n = s.games.length;
+  const i = Math.max(0, dayNum(day) - dayNum(s.from)), order = c => rng(s.from + c * 7919).shuffle(s.games);
+  const c = Math.floor(i / n), o = order(c);
+  if (c && n > 2 && o[0] === order(c - 1).at(-1)) [o[0], o[1]] = [o[1], o[0]];  // jamais deux jours de suite le même (le dernier ne bouge pas)
+  return o[i % n];
+}
+export const seedOf = day => Math.imul(day, 2654435761) >>> 0;

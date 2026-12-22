@@ -1,0 +1,424 @@
+import { W, H, STEP, TAU, clamp, lerp, nf, rng, light, dark, fbm, Snd, Fx, vib } from './core.js';
+import { GAMES, SEASONS, gameOf, seedOf, dayNum, numDay } from './games/index.js';
+import { load, save, record, ever, today, clock } from './store.js';
+
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
+const S = load(); Snd.muted = S.muted;
+const persist = () => save(S);
+const VERSION = '7';
+const TAB = Math.random();               // distingue les onglets ouverts en même temps
+let day = today(), game = GAMES[gameOf(day)], boardDay = day, records = false;
+const val = (n, g = game) => nf(n) + (g.unit ? ' ' + g.unit : '');   // espace insécable
+
+/* ---------- Réseau ---------- */
+async function api(method, path, body) {
+  const r = await fetch('/api' + path, { method, headers: { authorization: 'Bearer ' + S.token, ...(body && { 'content-type': 'application/json' }) }, body: body && JSON.stringify(body), signal: AbortSignal.timeout?.(8000) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(d.error || 'Le classement ne répond pas.'), { status: r.status });
+  return d;
+}
+const token = () => { if (!S.token) { S.token = [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, '0')).join(''); persist(); } };
+// Aucun score ne part au serveur tant que le joueur n'a pas choisi un nom.
+let syncing = null;
+const sync = () => syncing ||= (async () => {
+  if (!S.name) return;
+  if (S.sentName !== S.name) { token(); const { name } = await api('PUT', '/me', { name: S.name }); S.name = S.sentName = name; persist(); }   // nom choisi hors ligne
+  await push(); if (!pulled) { await pull(); pulled = true; bell && bind().catch(() => {}); }
+})().catch(e => { if (e.status === 409 && !run && !dlg.open) itsMe(S.name); }).finally(() => { syncing = null; });
+let pulled = false;
+async function push() {
+  const all = Object.entries(S.days).filter(([, r]) => !r.sent);
+  for (let i = 0; i < all.length; i += 50) {
+    const todo = all.slice(i, i + 50), { kept } = await api('POST', '/scores', { scores: todo.map(([d, { sent, ...r }]) => ({ day: +d, ...r })) }).catch(e => { if (e.status === 400) return { kept: [] }; throw e; });
+    for (const [d, r] of todo) if (kept.includes(+d) && S.days[d]?.tries === r.tries) S.days[d].sent = true;   // une partie finie entre-temps repartira
+    persist();
+  }
+}
+// Le serveur fait foi : il connaît les parties jouées sur un autre appareil, ou avant que ce navigateur soit vidé.
+async function pull() {
+  const { name, days } = await api('GET', '/me'); S.name = S.sentName = name;
+  for (const { day: d, ...r } of days) {
+    const l = S.days[d]; if (l && l.game !== r.game) continue;
+    S.days[d] = !l || l.sent ? { ...r, sent: true } : { game: r.game, first: r.first, best: Math.max(r.best, l.best), tries: Math.max(r.tries, l.tries), time: Math.max(r.time, l.time), sent: false };
+  }
+  persist(); if (!run) stats();
+}
+
+/* ---------- Planète du jour ---------- */
+const PR = 300, PS = 720;
+const planet = { tex: null, map: null, img: null, id: '', t: 0 };
+function buildPlanet() {
+  const p = game.pal, id = game.id + day; if (planet.id === id) return; planet.id = id;
+  const tw = 1024, th = 512, tex = planet.tex = new Uint32Array(tw * th), o = seedOf(day) & 63, hex = h => { const n = parseInt(h.slice(1), 16); return 0xff000000 | (n & 255) << 16 | (n & 0xff00) | n >> 16; };
+  const pal = [dark(p.sea, 0.14), p.sea, p.land, light(p.land, 0.3), p.high].map(hex), band = (seedOf(day) >> 8) % 3 === 0;
+  for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) {
+    const v = band ? fbm(x / tw * 4, y / th * 9 + fbm(x / tw * 8, y / th * 8, 2, 8, o) * 1.6, 2, 4, o) : fbm(x / tw * 8, y / th * 5, 4, 8, o);
+    tex[y * tw + x] = pal[v < 0.4 ? 0 : v < 0.51 ? 1 : v < 0.6 ? 2 : v < 0.69 ? 3 : 4];
+  }
+  if (!planet.map) {                       // projection sphérique précalculée : une image = une simple lecture de table
+    const d = PR * 2, m = planet.map = new Int32Array(d * d).fill(-1), sh = planet.sh = new Uint8Array(d * d), tilt = 0.38, ct = Math.cos(tilt), st = Math.sin(tilt);
+    for (let j = 0; j < d; j++) for (let i = 0; i < d; i++) {
+      const x0 = (i + 0.5 - PR) / PR, y0 = (j + 0.5 - PR) / PR, q = x0 * x0 + y0 * y0; if (q >= 1) continue;
+      const z = Math.sqrt(1 - q), x = x0 * ct + y0 * st, y = y0 * ct - x0 * st;
+      m[j * d + i] = Math.min(th - 1, Math.floor((Math.asin(y) / Math.PI + 0.5) * th)) * tw + (Math.floor((Math.atan2(x, z) / TAU + 0.5) * tw) & tw - 1);
+      const l = -0.55 * x0 - 0.62 * y0 + 0.56 * z; sh[j * d + i] = l > 0.3 ? 0 : l > -0.05 ? 1 : 2;
+    }
+    planet.off = document.createElement('canvas'); planet.off.width = planet.off.height = d;
+    planet.img = planet.off.getContext('2d').createImageData(d, d); planet.px = new Uint32Array(planet.img.data.buffer);
+  }
+}
+function drawPlanet(t) {
+  const c = $('planet').getContext('2d'), { tex, map, sh, px, off, img } = planet, rot = Math.floor(t * 22) & 1023;
+  for (let i = 0; i < map.length; i++) {
+    const m = map[i]; if (m < 0) continue;
+    const v = tex[(m & ~1023) | (m + rot & 1023)], s = sh[i];
+    if (!s) { px[i] = v; continue; }
+    const k = s === 1 ? 210 : 150, a = 256 - k;   // ombre franche en deux tons, teintée d'encre
+    px[i] = 0xff000000 | ((v >> 16 & 255) * k + 46 * a >> 8) << 16 | ((v >> 8 & 255) * k + 10 * a >> 8) << 8 | ((v & 255) * k + 20 * a >> 8);
+  }
+  off.getContext('2d').putImageData(img, 0, 0);
+  c.clearRect(0, 0, PS, PS); c.save(); c.translate(PS / 2, PS / 2);
+  const a = t * 0.5, mx = Math.cos(a) * 335, my = Math.sin(a) * 95 - Math.cos(a) * 70, back = Math.sin(a) < 0;
+  const moon = () => { c.fillStyle = dark(game.pal.high, 0.25); c.beginPath(); c.arc(mx, my, 24, 0, TAU); c.fill(); c.save(); c.clip(); c.fillStyle = game.pal.high; c.beginPath(); c.arc(mx - 7, my - 8, 23, 0, TAU); c.fill(); c.restore(); };
+  if (back) moon();
+  c.save(); c.beginPath(); c.arc(0, 0, 272, 0, TAU); c.clip(); c.drawImage(off, -274, -274, 548, 548); c.restore();
+  if (!back) moon();
+  c.restore();
+}
+
+/* ---------- Accueil ---------- */
+const DATE = new Intl.DateTimeFormat('fr-CA', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+const SHORT = new Intl.DateTimeFormat('fr-CA', { day: 'numeric', month: 'long', timeZone: 'UTC' }), shortOf = d => SHORT.format(new Date(dayNum(d) * 864e5));
+const dateOf = d => DATE.format(new Date(dayNum(d) * 864e5));
+function paint(g) {
+  const r = document.documentElement.style, p = g.pal;
+  r.setProperty('--bg', p.ui || p.bg); r.setProperty('--tint', p.ink === '#ffffff' ? '#140a2e' : '#ffffff'); r.setProperty('--ink', p.ink); r.setProperty('--accent', p.accent); r.setProperty('--on', p.on);
+  document.querySelector('meta[name=theme-color]').content = p.ui || p.bg;
+}
+function statsOf(r) { return [['1er score', val(r.first, GAMES[r.game])], ['Meilleur', val(r.best, GAMES[r.game])], ['Essais', nf(r.tries)], ['Temps', clock(r.time)]].map(([k, v]) => el('div', {}, el('dt', { textContent: k }), el('dd', { textContent: v }))); }
+function home() {
+  if (today() !== day) { day = today(); game = GAMES[gameOf(day)]; boardDay = day; }
+  paint(game); buildPlanet();
+  $('date').textContent = dateOf(day); $('title').textContent = game.name; $('rule').textContent = game.rule;
+  stats();
+  $('sound').innerHTML = `<svg width="22" height="20" viewBox="0 0 20 18" aria-hidden="true"><path d="M2.5 6.5h3l4-3.5v12l-4-3.5h-3z" fill="currentColor"/><path d="${S.muted ? 'M13 6.5l5 5m0-5l-5 5' : 'M12.5 6a4.2 4.2 0 0 1 0 6M15 3.5a7.6 7.6 0 0 1 0 11'}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+  $('sound').setAttribute('aria-label', S.muted ? 'Activer le son' : 'Couper le son');
+  board();
+}
+function stats() {
+  const r = S.days[day], played = r && r.game === game.id, old = ever(S, game.id, day);
+  $('play').textContent = played ? 'Rejouer' : 'Jouer';
+  $('stats').hidden = !played; if (played) $('stats').replaceChildren(...statsOf(r));
+  $('record').hidden = !old; if (old) $('record').textContent = `Ton record : ${val(old.best)}, le ${shortOf(old.day)}`;
+}
+let boardReq = 0;
+async function board() {
+  const n = dayNum(day) - dayNum(boardDay), id = ++boardReq, now = !n && !records;
+  const gid = S.days[boardDay]?.game || gameOf(boardDay), local = records ? ever(S, gid) : S.days[boardDay];
+  const me = local && { name: S.name || 'Toi', me: !!S.name, game: gid, ...local, ...(records && Object.values(S.days).filter(r => r.game === gid).reduce((a, r) => ({ tries: a.tries + r.tries, time: a.time + r.time }), { tries: 0, time: 0 })) };
+  $('boardT').replaceChildren(...records ? [GAMES[gid].name, el('small', { textContent: 'Records de tous les temps' })] : [n === 0 ? 'Aujourd’hui' : n === 1 ? 'Hier' : shortOf(boardDay), el('small', { textContent: GAMES[gid].name })]);
+  $('modeDay').setAttribute('aria-pressed', !records); $('modeAll').setAttribute('aria-pressed', records);
+  $('dayNext').disabled = n === 0; $('dayPrev').disabled = boardDay <= SEASONS[0].from;
+  const show = (rows, msg) => { $('rows').replaceChildren(...rows.map(rowOf)); $('boardMsg').textContent = msg; };
+  if (now) $('teaser').textContent = 'Les scores du jour';
+  show(me ? [me] : [], me || !S.name ? '' : 'Chargement…');
+  if (!S.name) return;
+  try {
+    await sync(); let { rows } = await api('GET', `/board/${records ? 'records/' + gid : boardDay}`), msg = ''; if (id !== boardReq) return;
+    if (me && !S.days[boardDay]?.sent && !records) { if (!rows.some(r => r.me)) rows = [me, ...rows].sort((a, b) => b.best - a.best); msg = 'Ton score n’est pas encore parti. Vérifie la date de ton téléphone.'; }
+    else if (!rows.length) msg = n || records ? 'Personne n’a joué ce jour-là.' : 'Personne n’a encore joué. À toi l’honneur.';
+    show(rows, msg); if (now) $('teaser').textContent = teaser(rows);
+  } catch (e) { if (id === boardReq) show(me ? [me] : [], navigator.onLine && e.status ? e.message : 'Hors ligne. Ton score partira au retour du réseau.'); }
+}
+// Une ligne sur l'accueil : où tu en es aujourd'hui.
+function teaser(rows) {
+  const i = rows.findIndex(r => r.me);
+  if (!rows.length) return 'Personne n’a encore joué';
+  if (i < 0) return `${rows[0].name} mène : ${val(rows[0].best)}`;
+  return rows.length === 1 ? 'Aucun rival pour l’instant' : i ? `Tu es ${i + 1}e sur ${rows.length}` : `Tu mènes, sur ${rows.length} joueurs`;
+}
+function rowOf(r, i) {
+  const g = GAMES[r.game] || game;
+  return el('li', { className: r.me ? 'me' : '' }, el('span', { className: 'rk', textContent: i + 1 }), el('span', { className: 'nm', textContent: r.name }), el('span', { className: 'bs', textContent: val(r.best, g) }),
+    el('span', { className: 'dt', textContent: `${r.day ? 'Le ' + shortOf(r.day) : '1er essai ' + val(r.first, g)}, ${r.tries} essai${r.tries > 1 ? 's' : ''}, ${clock(r.time)}` }));
+}
+
+/* ---------- Fenêtres ---------- */
+const dlg = $('dlg'), ranks = $('ranks');
+function sheet(...kids) { dlg.replaceChildren(...kids); dlg.setAttribute('aria-label', dlg.querySelector('h2').textContent); if (!dlg.open) dlg.showModal(); }
+const btn = (textContent, onclick, cls = '') => el('button', { textContent, onclick, className: 'btn ' + cls });
+const close = () => dlg.close();
+dlg.addEventListener('click', e => { if (e.target === dlg && !run && !dlg.querySelector('form')) close(); });   // un toucher à côté n'efface pas un texte
+// Échap ou retour Android : Chrome peut fermer la fenêtre malgré tout, donc on réagit à la fermeture elle-même.
+dlg.addEventListener('close', () => { if (run?.done) quit(); else if (run?.paused) resume(); });
+function toast(s) { const t = $('toast'); t.textContent = s; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2600); }
+async function share(text, url) {
+  try { if (navigator.share) return await navigator.share({ text, url }); await navigator.clipboard.writeText(text + ' ' + url); toast('Copié. Colle-le à tes amis.'); }
+  catch (e) { if (e.name !== 'AbortError') toast('Partage impossible ici.'); }
+}
+const link = () => location.origin + location.pathname;
+
+// Nom déjà pris : soit c'est la même personne (navigateur vidé, autre appareil), soit elle en choisit un autre.
+function itsMe(name) {
+  const err = el('p', { className: 'err', role: 'alert' });
+  const yes = btn('Oui, c’est moi', async () => {
+    yes.disabled = true; err.textContent = '';
+    try { await push().catch(() => {}); S.name = S.sentName = (await api('PUT', '/me', { name, claim: true })).name; persist(); await pull(); close(); home(); toast(`Content de te revoir, ${S.name}.`); }
+    catch (x) { err.textContent = x.status ? x.message : 'Pas de réseau. Réessaie dans un instant.'; yes.disabled = false; }
+  });
+  sheet(el('h2', { textContent: `${name}, c’est toi ?` }), el('p', { textContent: 'Ce nom joue déjà. Si c’est toi, tu retrouves tes scores, et ceux de cet appareil s’y ajoutent.' }), el('div', { className: 'stack' }, yes, btn('Choisir un autre nom', () => { if (S.sentName !== S.name) S.name = ''; welcome(); }, 'soft'), err));
+}
+// Première visite : le concept et le nom. La même fenêtre sert ensuite à changer de nom.
+function welcome() {
+  const old = S.name, err = el('p', { className: 'err', role: 'alert' }), ok = btn(old ? 'Enregistrer' : 'C’est parti');
+  const input = el('input', { autocomplete: 'nickname', required: true, maxLength: 16, placeholder: 'Ton nom', ariaLabel: 'Ton nom', value: old, enterKeyHint: 'done' });
+  const f = el('form', { className: 'stack', onsubmit: async e => {
+    e.preventDefault(); const name = input.value.trim(); if (!name) { err.textContent = 'Écris ton nom.'; return input.focus(); }
+    ok.disabled = true; err.textContent = ''; token();
+    try { S.name = S.sentName = (await api('PUT', '/me', { name })).name; }
+    catch (x) { if (x.status === 409) return itsMe(name); if (x.status === 400) { err.textContent = x.message; ok.disabled = false; return; } S.name = name; }   // sans réseau, le nom partira avec le premier score
+    persist(); close(); home();
+  } }, input, el('p', { className: 'note', textContent: 'Ton nom et tes scores sont visibles par tous les joueurs.' }), ok, err);
+  const h = el('h2', { textContent: old ? 'Changer de nom' : 'Sans rancune', tabIndex: -1, autofocus: true });   // évite d'ouvrir le clavier par-dessus l'explication
+  if (old) return sheet(h, f, btn('Annuler', close, 'link'));
+  sheet(el('img', { src: 'icon.svg', alt: '', className: 'logo' }), h, el('ul', { className: 'how' }, ...[['Un jeu par jour', 'Le même pour tous. Demain, un autre.'], ['Autant d’essais que tu veux', 'Ton meilleur score te classe.'], ['Bats tes amis', 'Envoie-leur ton score, sans rancune.']].map(([a, b]) => el('li', {}, el('b', { textContent: a }), b))), f);
+}
+
+/* ---------- Avis : sur un jeu, une idée, un bug ---------- */
+const KINDS = { jeu: ['Ce jeu', 'Ce qui te plaît, ce qui t’énerve'], idee: ['Une idée', 'Décris le mini-jeu dont tu rêves'], bug: ['Un bug', 'Que faisais-tu, et que s’est-il passé ?'] };
+function feedback(g, kind = 'jeu', back = close) {
+  let rating = 0;
+  const area = el('textarea', { rows: 4, maxLength: 1000 }), err = el('p', { className: 'err', role: 'alert' }), ok = btn('Envoyer'), note = el('p', { className: 'note' });
+  const chips = (list, on, pick) => { const d = el('div', { className: 'seg' }); d.append(...list.map(([v, t]) => { const b = el('button', { type: 'button', textContent: t, onclick: () => { pick(v); for (const x of d.children) x.setAttribute('aria-pressed', x === b); } }); b.setAttribute('aria-pressed', v === on); return b; })); return d; };
+  const rate = chips([[3, 'J’adore'], [2, 'Correct'], [1, 'Bof']], 0, v => { rating = v; });
+  const set = k => { kind = k; rate.hidden = k !== 'jeu'; area.placeholder = area.ariaLabel = KINDS[k][1]; note.textContent = k === 'bug' ? 'On joint la version du jeu et le modèle de ton appareil.' : ''; note.hidden = k !== 'bug'; };
+  const f = el('form', { className: 'stack', onsubmit: async e => {
+    e.preventDefault(); const text = area.value.trim(); err.textContent = '';
+    if (!text && !(kind === 'jeu' && rating)) { err.textContent = kind === 'jeu' ? 'Choisis une note ou écris un mot.' : 'Écris quelques mots.'; return; }
+    ok.disabled = true; token();
+    try { await api('POST', '/feedback', { kind, game: kind === 'idee' ? null : g.id, rating: kind === 'jeu' && rating ? rating : null, text, ...(kind === 'bug' && { context: `${VERSION} ${innerWidth}x${innerHeight} ${navigator.userAgent}`.slice(0, 300) }) }); back(); toast('Merci, c’est noté.'); }
+    catch (x) { err.textContent = x.status ? x.message : 'Pas de réseau. Ton texte reste ici, réessaie dans un instant.'; }
+    ok.disabled = false;
+  } }, chips(Object.entries(KINDS).map(([k, v]) => [k, v[0]]), kind, set), rate, area, note, err, ok);
+  set(kind); sheet(el('h2', { textContent: 'Ton avis' }), el('p', { textContent: g.name }), f, btn('Annuler', back, 'link'));
+}
+
+/* ---------- Partie ---------- */
+const cv = $('cv'), ctx = cv.getContext('2d');
+const view = { sc: 1, ox: 0, oy: 0, dpr: 1, x0: 0, y0: 0, x1: W, y1: H };
+let run = null, labTries = 0, stale = false;
+function resize() {                       // jamais plus large que 3:4 : un écran large ne montre pas plus de jeu qu'un téléphone
+  const w = $('stage').clientWidth, h = $('stage').clientHeight; view.left = $('stage').offsetLeft;
+  const d = view.dpr = Math.min(devicePixelRatio || 1, 2.5);
+  cv.width = Math.round(w * d); cv.height = Math.round(h * d);
+  view.sc = Math.min(w / W, h / H); view.ox = (w - W * view.sc) / 2; view.oy = (h - H * view.sc) / 2;
+  view.x0 = -view.ox / view.sc; view.y0 = -view.oy / view.sc; view.x1 = W - view.x0; view.y1 = H - view.y0;
+}
+// `lab` : entraînement, hors classement.
+async function start(g = game, d = day, lab = false) {
+  if (!lab && !S.name) return welcome();
+  if (!lab && d !== today()) { quit(); return toast('Nouveau jour, nouveau jeu.'); }
+  Snd.ensure();
+  let mod; try { mod = await g.load(); } catch (e) { return toast('Ce jeu n’a pas pu être chargé. Vérifie ta connexion.'); }
+  if (stale && !lab) return location.reload();
+  const again = lab ? run?.g === g : S.days[d]?.game === g.id;
+  run = null; held.clear(); if (dlg.open) close();
+  $('home').hidden = true; $('stage').hidden = false; scrollTo(0, 0);
+  paint(g); resize(); cv.style.visibility = '';
+  const tries = lab ? labTries++ : S.days[d]?.game === g.id ? S.days[d].tries : 0;
+  const base = lab && !window.__bench ? Math.random() * 2 ** 32 : seedOf(d);   // l'entraînement ne révèle pas la carte du jour
+  const seed = g.perTry ? base + tries * 7919 >>> 0 : base >>> 0;   // jeux de mémoire : nouvelle donne à chaque essai, la même pour tous
+  const fx = new Fx(), r = run = { g, day: d, lab, n: tries + 1, score: 0, time: 0, t: 0, on: false, over: 0, paused: false, acc: 0, fx, saved: 0 };
+  r.env = {
+    seed, base: base >>> 0, n: tries, rng: rng(seed), fx, snd: Snd, vib, pal: g.pal, view,
+    score(n) { n = Math.max(0, Math.round(n)); if (n === r.score) return; if (n > r.score) { const s = $('score'); s.classList.remove('up'); void s.offsetWidth; s.classList.add('up'); } r.score = n; $('score').textContent = nf(n); },
+    side(s, low = false) { if (r.side === s + low) return; r.side = s + low; $('side').textContent = s; $('side').classList.toggle('low', low); },
+    end(delay = 0.9) { if (!r.over) { r.over = Math.max(0.01, delay); keep(r); } },
+  };
+  $('score').textContent = '0'; r.env.side('');
+  r.game = mod.create(r.env);
+  const rd = $('ready'); rd.dataset.gesture = g.hand || g.gesture || 'tape'; rd.classList.remove('off'); rd.classList.toggle('again', again); rd.querySelector('p').textContent = g.rule;
+  const h = rd.querySelector('.hand'), at = r.game.hint; h.classList.toggle('at', !!at);   // hint : [x, y] où montrer le geste
+  h.style.cssText = at ? `left:${view.left + view.ox + at[0] * view.sc}px;top:${view.oy + at[1] * view.sc}px` : '';
+  r.born = performance.now();
+  if (again && g.gesture === 'tape') begin();   // relance immédiate dès le deuxième essai
+}
+function begin() { run.on = true; $('ready').classList.add('off'); if (run.lab) return;
+  if (S.open?.tab === TAB) record(S, { ...S.open, time: Math.max(1, S.open.time) });
+  S.open = { day: run.day, game: run.g.id, score: 0, time: 0, tab: TAB }; persist();
+  const r = run; navigator.locks?.request('sansrancune-partie', { mode: 'shared' }, () => new Promise(ok => { r.free = ok; })).catch(() => {});
+}
+const keep = r => { if (S.open && !r.lab) { S.open.score = r.score; S.open.time = Math.ceil(r.time); persist(); } };
+function finish() {
+  const r = run; if (!r || r.done) return; r.done = true; r.free?.();
+  if (r.lab) return result(r, { lab: true });
+  const out = record(S, { day: r.day, game: r.g.id, score: r.score, time: Math.max(1, r.time) }); persist(); sync();
+  result(r, out);
+}
+function result(r, out) {
+  const d = S.days[r.day], big = el('p', { className: 'big', textContent: val(0, r.g) }), fresh = out.first || out.record;
+  const old = out.lab ? null : ever(S, r.g.id, r.day);
+  const title = out.lab ? 'Entraînement' : out.absolute ? 'Record absolu' : out.first ? 'Premier score' : out.record ? 'Record du jour' : r.score === d.best ? 'Égalité' : 'Pas cette fois';
+  const line = out.lab ? 'Hors classement.' : out.absolute ? 'Ton meilleur score de tous les temps à ce jeu.' : out.first ? (old ? `Il est gravé. Ton record absolu : ${val(old.best, r.g)}.` : 'Il est gravé. Maintenant, fais mieux.') : out.record ? `${val(r.score - out.prev, r.g)} de mieux qu’avant.` : `Ton record : ${val(d.best, r.g)}.`;
+  sheet(el('h2', { textContent: title }), big, el('p', { textContent: line }),
+    el('div', { className: 'stack' }, btn('Rejouer', () => start(r.g, r.day, r.lab)), el('div', { className: 'pair' }, btn(r.lab ? 'Autre jeu' : 'Accueil', quit, 'soft'), r.lab ? null : btn('Défier', () => {
+      share(`${r.g.name} : ${val(d.best, r.g)} en ${d.tries} essai${d.tries > 1 ? 's' : ''}. Sans rancune.`, link());
+    }, 'soft')), fresh && bell === false && Notification.permission === 'default' ? btn('Me prévenir si on me bat', e => { e.currentTarget.remove(); toggleBell(); }, 'link') : null, btn('Donner mon avis', () => feedback(r.g, 'jeu', () => result(r, out)), 'link')));
+  if (!r.sung) { dlg.classList.add('wait'); setTimeout(() => dlg.classList.remove('wait'), 550); }   // un tapotage de fin de partie ne saute pas le résultat
+  if (fresh && !r.sung) Snd.win(); r.sung = true;
+  const t0 = performance.now(), dur = 700; (function up(t) { const k = clamp((t - t0) / dur, 0, 1); big.textContent = val(r.score * (1 - (1 - k) ** 3), r.g); if (k < 1 && big.isConnected) requestAnimationFrame(up); })(t0);
+}
+function quit() {
+  if (stale) return location.reload();
+  const lab = run?.lab; run = null; if (dlg.open) close(); $('stage').hidden = true; $('home').hidden = false; home(); if (lab) training(); else $('play').focus({ preventScroll: true });
+}
+function pause() {
+  if (!run || run.paused || run.done) return;
+  if (!run.on) return;
+  if (run.over) return keep(run);
+  if (held.size) { const [id] = held; held.clear(); held.add(id); lift(id, spot, true); }
+  run.paused = true; Snd.sleep(); keep(run); cv.style.visibility = 'hidden';   // la pause ne sert pas à étudier le jeu
+  sheet(el('h2', { textContent: 'En pause' }), el('p', { textContent: run.lab ? 'Hors classement.' : 'Abandonner compte comme un essai, avec ton score actuel.' }), el('div', { className: 'stack' }, btn('Reprendre', resume), btn('Abandonner', () => { run.paused = false; cv.style.visibility = ''; Snd.ensure(); finish(); }, 'soft')));
+}
+function resume() { run.paused = false; cv.style.visibility = ''; if (dlg.open) close(); last = performance.now(); Snd.ensure(); }
+
+let last = performance.now(), idle = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (!run && !dlg.open && ++idle % 200 === 0 && today() !== day) home();   // minuit passe pendant que l'accueil est affiché
+  if (!run) { if (planet.id && scrollY < 500 && !document.hidden) drawPlanet(now / 1000); return; }
+  const r = run;
+  if (!r.paused && !r.done) advance(r, dt);
+  if (run) render(r);
+}
+function advance(r, dt) {
+  r.t += dt; r.fx.update(dt);
+  if (!r.on) return;
+  if (r.fx.hold > 0) { r.fx.hold -= dt; return; }
+  if (!r.over) { r.time += dt; steer(r, dt); }
+  r.acc += dt; while (r.acc >= STEP) { r.acc -= STEP; r.game.update(STEP); }
+  if (r.time - r.saved > 1) { r.saved = r.time; keep(r); }
+  if (r.over && (r.over -= dt) <= 0) finish();
+}
+function render(r) {
+  const { dpr, sc, ox, oy } = view, s = r.fx.sh;
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = r.g.pal.bg; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.setTransform(sc * dpr, 0, 0, sc * dpr, (ox + (Math.random() - 0.5) * s) * dpr, (oy + (Math.random() - 0.5) * s) * dpr);
+  r.game.draw(ctx, r.t); r.fx.draw(ctx);
+}
+// Clavier, jeux à glisser : les flèches déplacent un doigt virtuel.
+const keys = new Set(); let vf = null;
+function steer(r, dt) {
+  const x = keys.has('ArrowRight') - keys.has('ArrowLeft'), y = keys.has('ArrowDown') - keys.has('ArrowUp');
+  if (!x && !y) { if (vf) { r.game.up?.(...vf); vf = null; } return; }
+  if (!vf) { vf = [W / 2, H * 0.6]; r.game.down?.(...vf); }
+  vf[0] += x * 340 * dt; vf[1] += y * 340 * dt; r.game.move?.(...vf);
+}
+const pt = e => [(e.clientX - view.left - view.ox) / view.sc, (e.clientY - view.oy) / view.sc];
+// Doigts posés (et Espace). Un jeu de tape reçoit `up` quand le dernier se lève (`lift` pour les autres) ; un jeu à glisser ne suit que le premier.
+const held = new Set(); let spot = [0, 0];
+function press(id, at) {
+  if (held.size && run.g.gesture !== 'tape') return;
+  held.add(id); spot = at; Snd.ensure();
+  if (!run.on) { begin(); if (run.g.gesture === 'tape' && !run.g.direct) return; }   // au premier toucher, un jeu de tape démarre sans jouer le coup
+  run.game.down?.(...at);
+}
+function lift(id, at = spot, cancel = false) {
+  if (!held.delete(id) || !run?.on) return;
+  if (held.size) return run.game.lift?.(...at);
+  if (cancel && run.game.cancel) run.game.cancel(); else run.game.up?.(...at);   // cancel : geste repris par le téléphone ou pause, le coup ne part pas
+}
+cv.addEventListener('pointerdown', e => {
+  if (!run || run.paused || run.done || run.over || performance.now() - run.born < 280) return;   // double tape sur « Jouer »
+  try { cv.setPointerCapture(e.pointerId); } catch (x) {}
+  press(e.pointerId, pt(e));
+});
+cv.addEventListener('pointermove', e => { if (held.has(e.pointerId) && run?.on && !run.paused) { spot = pt(e); run.game.move?.(...spot); } });
+cv.addEventListener('pointerup', e => lift(e.pointerId, pt(e))); cv.addEventListener('pointercancel', e => lift(e.pointerId, spot, true));
+addEventListener('keydown', e => {       // clavier : Espace tape au centre
+  if (!run || dlg.open || e.repeat) return;
+  if (e.key === 'Escape') { e.preventDefault(); return run.on ? pause() : quit(); }
+  if (run.g.gesture === 'glisse' && e.key.startsWith('Arrow')) { e.preventDefault(); if (!run.on) begin(); return keys.add(e.key); }
+  if (run.game.key?.(e.key)) { if (!run.on) begin(); return e.preventDefault(); }
+  if (e.code === 'Space' && !e.target.closest?.('button')) { e.preventDefault(); if (!run.over && !run.done) press('espace', [W / 2, H / 2]); }
+});
+
+addEventListener('keyup', e => { keys.delete(e.key); run?.game.keyUp?.(e.key); if (e.code === 'Space') lift('espace'); });
+addEventListener('blur', () => { keys.clear(); for (const k of ['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown']) run?.game.keyUp?.(k); lift('espace', spot, true); });
+
+/* ---------- Notifications : « on t'a dépassé » et rappel du soir ---------- */
+let bell = null;   // null : impossible ici, false : coupées, true : actives
+const canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const apple = !canPush && navigator.maxTouchPoints > 1 && /iPhone|iPad|Macintosh/.test(navigator.userAgent);   // sur iPhone, seulement une fois l'app installée
+const subOf = async () => (await navigator.serviceWorker.ready).pushManager;
+async function bind() {
+  const s = await (await subOf()).getSubscription(); if (!s) return;
+  const { endpoint, keys } = s.toJSON(); await api('PUT', '/push', { endpoint, ...keys, tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
+}
+function showBell() { const b = $('notif'); b.hidden = bell === null && !apple; b.textContent = bell ? 'Notifications activées' : 'Me prévenir si on me bat'; b.setAttribute('aria-pressed', !!bell); }
+async function toggleBell() {
+  if (apple) { if (ranks.open) ranks.close(); return sheet(el('h2', { textContent: 'Sur iPhone et iPad' }), el('p', { textContent: 'Installe d’abord le jeu : touche Partager, puis « Sur l’écran d’accueil ». Ouvre-le de là, remets ton nom et active les notifications.' }), btn('Compris', close)); }
+  try {
+    if (bell) {
+      const s = await (await subOf()).getSubscription(); await s?.unsubscribe(); bell = false; showBell();
+      if (s) await api('DELETE', '/push', { endpoint: s.endpoint }); return toast('Notifications coupées.');
+    }
+    if (await Notification.requestPermission() !== 'granted') return toast('Les notifications sont bloquées dans les réglages du navigateur.');
+    const pm = await subOf(), { key } = await api('GET', '/push'); await (await pm.getSubscription())?.unsubscribe();
+    await pm.subscribe({ userVisibleOnly: true, applicationServerKey: key }); await bind(); bell = true; showBell();
+    toast('C’est noté. On te prévient si on te bat, et vers 18 h si tu n’as pas joué.');
+  } catch (e) { toast(e.status ? e.message : 'Impossible d’activer les notifications pour l’instant.'); }
+}
+if (canPush) subOf().then(pm => pm.getSubscription()).then(s => { bell = !!s && Notification.permission === 'granted'; showBell(); if (bell && pulled) bind().catch(() => {}); }).catch(() => {});
+
+/* ---------- Entraînement : tous les jeux, hors classement. L'adresse #labo l'ouvre directement. ---------- */
+function training() {
+  const list = Object.values(GAMES).filter(g => g.load).map(g => {
+    const b = el('button', { onclick: () => { run = null; start(g, day, true); } }, el('b', { textContent: g.name }), g.rule);
+    b.style.cssText = `background:${g.pal.ui || g.pal.bg};color:${g.pal.ink}`; return b;
+  });
+  sheet(el('h2', { textContent: 'Entraînement' }), el('p', { textContent: 'Hors classement, avec une nouvelle partie à chaque fois.' }), el('div', { id: 'lab' }, ...list), btn('Fermer', () => { history.replaceState(null, '', location.pathname); close(); }, 'link'));
+}
+
+/* ---------- Démarrage ---------- */
+$('play').onclick = () => start();
+$('pause').onclick = () => run?.on ? pause() : quit();
+$('pause').addEventListener('pointerup', () => { if (run?.on) pause(); });   // un deuxième doigt ne produit pas de clic
+$('sound').onclick = () => { S.muted = Snd.muted = !S.muted; persist(); if (S.muted) Snd.sleep(); else { Snd.ensure(); Snd.good(); } home(); };
+$('dayPrev').onclick = () => { boardDay = numDay(dayNum(boardDay) - 1); board(); };
+$('dayNext').onclick = () => { boardDay = numDay(dayNum(boardDay) + 1); board(); };
+$('ranksBtn').onclick = () => { ranks.showModal(); board(); };
+$('ranksClose').onclick = () => ranks.close();
+$('invite').onclick = () => share('Un nouveau mini-jeu chaque jour, le même pour tout le monde. Viens te mesurer à moi.', link());
+$('notif').onclick = toggleBell; showBell();
+$('rename').onclick = () => { ranks.close(); welcome(); };
+ranks.addEventListener('click', e => { if (e.target === ranks) ranks.close(); });
+ranks.addEventListener('close', () => { boardDay = day; records = false; board(); });
+$('modeDay').onclick = () => { records = false; board(); };
+$('modeAll').onclick = () => { records = true; board(); };
+$('fbBtn').onclick = () => feedback(game);
+$('trainBtn').onclick = training;
+addEventListener('resize', () => { if (run) resize(); });
+addEventListener('online', () => { run ? sync() : board(); });
+document.addEventListener('visibilitychange', () => { last = performance.now(); if (document.hidden) { if (run?.on) pause(); Snd.sleep(); } else if (!run) home(); });
+const route = () => { if (location.hash === '#labo') training(); };
+addEventListener('hashchange', route);
+// Partie interrompue : l'essai compte, sauf si un autre onglet est justement en train de la jouer.
+(async () => {
+  if (!S.open) return;
+  if ((await navigator.locks?.query())?.held.some(l => l.name === 'sansrancune-partie')) return;
+  if (S.open && S.open.tab !== TAB) { record(S, { ...S.open, time: Math.max(1, S.open.time) }); persist(); if (!run) home(); }
+})();
+// Un autre onglet a écrit : on reprend sa version, sans perdre la partie en cours ici.
+addEventListener('storage', e => { if (e.key !== 'sansrancune.v1') return; const o = S.open; Object.assign(S, load()); if (run?.on && !run.done && !run.lab) S.open = o; if (!run && !dlg.open) home(); });
+home(); route(); if (!S.name && !dlg.open) welcome(); requestAnimationFrame(frame);
+if ('serviceWorker' in navigator) {
+  // Nouvelle version installée : recharger, sinon anciens et nouveaux modules se mélangent. Jamais en pleine partie.
+  if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { stale = true; if (!run && !dlg.open) location.reload(); });
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
+// Banc d'essai (test/) : piloter une partie sans attendre le temps réel.
+window.__orbis = { S, GAMES, start, begin, get run() { return run; }, step(s) { for (let i = 0; i < s * 60 && run && !run.done; i++) advance(run, 1 / 60); if (run) render(run); } };

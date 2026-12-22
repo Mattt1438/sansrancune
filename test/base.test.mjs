@@ -1,0 +1,130 @@
+// node --test test/            (calendrier et sauvegarde)
+// API=http://localhost:8787 node --test test/   (ajoute l'API, avec `wrangler dev` lancé)
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { GAMES, SEASONS, gameOf, dayNum, numDay } from '../public/games/index.js';
+import { load, record, ever, clock, today } from '../public/store.js';
+
+test('calendrier : stable, équitable, sans répétition', () => {
+  const s = SEASONS.at(-1), n = s.games.length, days = Array.from({ length: n * 40 }, (_, i) => numDay(dayNum(s.from) + i)), l = days.map(gameOf);
+  for (let i = 1; i < l.length; i++) assert.notEqual(l[i], l[i - 1], `répétition le ${days[i]}`);
+  for (const g of s.games) assert.equal(l.filter(x => x === g).length, 40);
+  for (const { games } of SEASONS) for (const g of games) assert.ok(GAMES[g]?.load && GAMES[g].pal, `${g} n'est pas jouable`);
+  for (let i = 1; i < SEASONS.length; i++) assert.ok(SEASONS[i].from > SEASONS[i - 1].from);
+});
+// Mêmes couleurs que style.css : voile = 22 % de teinte, texte atténué = 88 % d'encre.
+test('palettes : textes lisibles (contraste 4,5)', () => {
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), mix = (a, b, t) => a.map((v, i) => v * t + b[i] * (1 - t));
+  const lum = c => c.map(v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  for (const { id, pal } of Object.values(GAMES).filter(g => g.load)) {
+    const bg = rgb(pal.ui || pal.bg), ink = rgb(pal.ink), tint = rgb(pal.ink === '#ffffff' ? '#140a2e' : '#ffffff'), dim = mix(ink, bg, 0.88), veil = mix(tint, bg, 0.22), veil2 = mix(tint, veil, 0.22);
+    for (const [what, a, b] of [['texte', ink, bg], ['atténué', dim, bg], ['panneau', dim, veil], ['onglet', dim, veil2], ['onglet actif', bg, ink], ['bouton doux', ink, mix(bg, tint, 0.7)], ['bouton', rgb(pal.on), rgb(pal.accent)]])
+      assert.ok(ratio(a, b) >= 4.5, `${id}, ${what} : ${ratio(a, b).toFixed(2)}`);
+  }
+});
+test('service worker : tous les fichiers servis sont en cache', () => {
+  const sw = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
+  for (const g of new Set(SEASONS.flatMap(s => s.games))) assert.ok(sw.includes(`'${g}'`), g);
+  for (const f of readdirSync(new URL('../public/', import.meta.url))) if (/\.(js|css|html)$/.test(f) && f !== 'sw.js') assert.ok(sw.includes(`'${f}'`), f);
+});
+test('premier score définitif, meilleur score, essais et temps cumulés', () => {
+  const s = load('{}'), p = { day: 20261221, game: 'essaim' };
+  assert.equal(record(s, { ...p, score: 50, time: 10 }).first, true);
+  assert.equal(record(s, { ...p, score: 40, time: 5 }).record, false);
+  assert.deepEqual(record(s, { ...p, score: 90, time: 7 }), { first: false, record: true, prev: 50, absolute: false });
+  assert.deepEqual(s.days[20261221], { game: 'essaim', first: 50, best: 90, tries: 3, time: 22, sent: false });
+});
+test('le record absolu survit au retour du jeu', () => {
+  const s = load('{}'), play = (day, score, game = 'essaim') => record(s, { day, game, score, time: 5 });
+  play(20261221, 300); play(20261222, 9999, 'lancer');
+  assert.equal(play(20270110, 200).absolute, false);
+  assert.equal(play(20270110, 250).record, true);
+  assert.equal(play(20270110, 400).absolute, true);
+  assert.equal(play(20270110, 350).absolute, false);
+  assert.deepEqual(ever(load(JSON.stringify(s)), 'essaim'), { best: 400, day: 20270110 });
+  assert.equal(ever(s, 'fronde'), null);
+});
+test('sauvegarde abîmée réparée', () => {
+  assert.deepEqual(load('pas du json').days, {});
+  const s = load('{"days":{"20261221":{"game":"essaim","first":30,"best":"x"},"zut":1},"crews":5,"open":3}');
+  assert.equal(s.days[20261221].best, 30); assert.equal(s.days[20261221].tries, 1); assert.deepEqual(s.crews, []); assert.equal(s.open, null);
+  assert.equal(clock(65), '1 min 05'); assert.equal(clock(3700), '1 h 01');
+});
+
+test('notifications : chiffrement conforme à la RFC 8291, adresses filtrées, heure locale', async () => {
+  const { encrypt, b64, raw, allowed, local } = await import('../worker/push.js'), P = { name: 'ECDH', namedCurve: 'P-256' };
+  const pub = 'BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8', k = raw(pub);
+  const eph = { publicKey: await crypto.subtle.importKey('raw', k, P, true, []), privateKey: await crypto.subtle.importKey('jwk', { kty: 'EC', crv: 'P-256', x: b64(k.slice(1, 33)), y: b64(k.slice(33)), d: 'yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw' }, P, false, ['deriveBits']) };
+  const out = await encrypt({ p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', auth: 'BTBZMqHH6r4Tts7J_aSIgg' }, 'When I grow up, I want to be a watermelon', eph, raw('DGv6ra1nlYgDCS1FRnbzlw'));
+  assert.equal(b64(out), 'DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN');
+  assert.ok(allowed('https://fcm.googleapis.com/fcm/send/x') && allowed('https://web.push.apple.com/x') && allowed('https://wns2-by3p.notify.windows.com/w'));
+  for (const u of ['http://fcm.googleapis.com/x', 'https://evil.com/fcm.googleapis.com', 'https://fcm.googleapis.com.evil.com/', 'https://localhost/', 'zut']) assert.ok(!allowed(u), u);
+  assert.deepEqual(local('America/Toronto', new Date('2026-12-22T23:00:00Z')), { day: 20261222, hour: 18 });
+  assert.deepEqual(local('Asia/Tokyo', new Date('2026-12-22T15:00:00Z')), { day: 20261223, hour: 0 });
+});
+
+const API = process.env.API;
+test('API', { skip: !API }, async t => {
+  const call = async (tok, method, path, body) => { const r = await fetch(API + '/api' + path, { method, headers: { authorization: 'Bearer ' + tok }, body: body && JSON.stringify(body) }); return { status: r.status, ...(await r.json()) }; };
+  const tok = () => [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, '0')).join('');
+  const [a, b, x] = [tok(), tok(), tok()], day = today(), g = { day, game: 'essaim' }, u = tok().slice(0, 6), Ana = 'Ana ' + u, Bob = 'Bob ' + u;
+  assert.equal((await call('nul', 'GET', '/crews/ABCDEF/20261221')).status, 401);
+  assert.equal((await call(a, 'POST', '/crews', { name: 'x' })).status, 401);
+  await call(a, 'PUT', '/me', { name: ` ${Ana}\u0000 ` }); await call(b, 'PUT', '/me', { name: Bob }); await call(x, 'PUT', '/me', { name: 'Intrus ' + u });
+  assert.equal((await call(a, 'PUT', '/me', { name: 'x'.repeat(17) })).status, 400);
+  const c = await call(a, 'POST', '/crews', { name: 'Les Quasars' });
+  assert.match(c.code, /^[A-Z2-9]{6}$/);
+  assert.equal((await call(b, 'POST', `/crews/${c.code}/join`)).name, 'Les Quasars');
+  assert.equal((await call(b, 'POST', '/crews/ZZZZZZ/join')).status, 404);
+  assert.equal((await call(a, 'POST', '/scores', { scores: [{ ...g, first: 50, best: 90, tries: 3, time: 22 }] })).status, 200);
+  await call(a, 'POST', '/scores', { scores: [{ ...g, first: 999, best: 80, tries: 2, time: 10 }] });      // rejeu périmé : sans effet
+  await call(a, 'POST', '/scores', { scores: [{ ...g, game: 'lancer', first: 1, best: 9999, tries: 1, time: 1 }] });  // autre jeu : ignoré
+  await call(b, 'POST', '/scores', { scores: [{ ...g, first: 95, best: 95, tries: 1, time: 9 }] });
+  for (const bad of [{ best: 10, first: 20 }, { tries: 0 }, { best: 1.5 }, { best: 1e9 }, { day: 20261399 }, { day: numDay(dayNum(day) + 3) }, { day: 20261220 }, { game: "x'; --" }])
+    assert.equal((await call(a, 'POST', '/scores', { scores: [{ ...g, first: 1, best: 90, tries: 3, time: 22, ...bad }] })).status, 400, JSON.stringify(bad));
+  // Une journée refusée ne bloque pas les autres
+  assert.deepEqual((await call(a, 'POST', '/scores', { scores: [{ ...g, day: 20261220, first: 1, best: 1, tries: 1, time: 1 }, { ...g, first: 50, best: 90, tries: 3, time: 22 }] })).kept, [day]);
+  assert.equal((await call(a, 'POST', '/feedback', { kind: 'idee', game: ['essaim'], text: 'x' })).status, 400);
+  const l = await call(a, 'GET', `/crews/${c.code}/${day}`);
+  assert.equal(l.members, 2);
+  assert.deepEqual(l.rows, [{ name: Bob, ...{ game: 'essaim', first: 95, best: 95, tries: 1, time: 9, me: false } }, { name: Ana, game: 'essaim', first: 50, best: 90, tries: 3, time: 22, me: true }]);
+  assert.equal((await call(x, 'GET', `/crews/${c.code}/${day}`)).status, 403);
+  // Records : meilleure journée de chacun, toutes dates confondues
+  const old = numDay(dayNum(day) - 1), past = old >= 20261221;
+  if (past) await call(a, 'POST', '/scores', { scores: [{ ...g, day: old, first: 10, best: 500, tries: 2, time: 8 }] });
+  const r = (await call(a, 'GET', `/crews/${c.code}/records/essaim`)).rows.map(x => [x.name, x.best, x.day, x.tries, x.me]);
+  assert.deepEqual(r, past ? [[Ana, 500, old, 5, true], [Bob, 95, day, 1, false]] : [[Bob, 95, day, 1, false], [Ana, 90, day, 3, true]]);
+  assert.equal((await call(x, 'GET', `/crews/${c.code}/records/essaim`)).status, 403);
+  // Classement commun : tout joueur connu le voit, avec sa ligne marquée. La base locale contient d'autres joueurs, on filtre.
+  const ours = rows => rows.filter(r => r.me || r.name === Bob).map(r => [r.name, r.me]);
+  assert.equal((await call(tok(), 'GET', `/board/${day}`)).status, 401);
+  assert.ok((await call(a, 'GET', `/board/${day}`)).rows.some(r => r.me && r.best === 90 && r.first === 50));
+  assert.deepEqual((await call(x, 'GET', `/board/${day}`)).rows.filter(r => r.me), []);
+  const br = (await call(a, 'GET', '/board/records/essaim')).rows; assert.ok(ours(br).length >= 2); assert.ok(br.every((r, i) => !i || br[i - 1].best >= r.best));
+  // Avis : sans compte, avec validation
+  const n = tok();
+  assert.equal((await call(n, 'POST', '/feedback', { kind: 'jeu', game: 'essaim', rating: 3, text: '' })).status, 200);
+  assert.equal((await call(n, 'POST', '/feedback', { kind: 'idee', text: 'Un jeu de pêche' })).status, 200);
+  for (const bad of [{ kind: 'zut', text: 'a' }, { kind: 'bug', text: ' ' }, { kind: 'jeu', text: '' }, { kind: 'jeu', rating: 9, text: 'a' }, { kind: 'idee', text: 'x'.repeat(1001) }])
+    assert.equal((await call(n, 'POST', '/feedback', bad)).status, 400, JSON.stringify(bad).slice(0, 60));
+  // Notifications : abonnement valide seulement, et seulement vers un vrai service de notification
+  const P = 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/test-' + u, p256dh: P, auth: 'BTBZMqHH6r4Tts7J_aSIgg', tz: 'America/Toronto' };
+  assert.match((await call(b, 'GET', '/push')).key, /^B[\w-]{86}$/);
+  assert.equal((await call(b, 'PUT', '/push', sub)).ok, true);
+  for (const bad of [{ endpoint: 'https://evil.com/x' }, { auth: 'zut' }, { tz: 'Mars/Phobos' }, { p256dh: 4 }]) assert.equal((await call(b, 'PUT', '/push', { ...sub, ...bad })).status, 400);
+  assert.equal((await call(b, 'DELETE', '/push', { endpoint: sub.endpoint })).ok, true);
+  // Un nom = un joueur : un nouvel appareil qui reprend le nom retrouve les scores et verse les siens
+  const a2 = tok(), mien = async t => (await call(t, 'GET', '/me')).days?.find(r => r.day === day), avant = await mien(a);
+  assert.equal((await call(a2, 'PUT', '/me', { name: Ana.toUpperCase().replace('A', 'À') })).status, 409);
+  assert.equal((await call(a2, 'GET', '/me')).status, 401);
+  await call(a2, 'PUT', '/me', { name: 'Tmp ' + u }); await call(a2, 'POST', '/scores', { scores: [{ ...g, first: 700, best: 800, tries: 2, time: 5 }] });
+  assert.equal((await call(a2, 'PUT', '/me', { name: Ana, claim: true })).name, Ana);
+  assert.deepEqual(await mien(a2), { ...avant, best: 800, tries: avant.tries + 2, time: avant.time + 5 });
+  assert.deepEqual(await mien(a), await mien(a2));
+  assert.equal((await call(a, 'GET', `/board/${day}`)).rows.filter(r => r.name.endsWith(u) && r.name !== Bob).length, 1);
+  assert.equal((await call(a2, 'PUT', '/me', { name: Ana })).status, 200);
+  await call(b, 'DELETE', `/crews/${c.code}/me`);
+  assert.equal((await call(a, 'GET', `/crews/${c.code}/${day}`)).rows.length, 1);
+});
