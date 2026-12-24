@@ -1,0 +1,48 @@
+# Tests sur chaque PR. Sur main : tests, migrations, puis publication de Sans rancune.
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+env:
+  WRANGLER_SEND_METRICS: 'false'
+
+jobs:
+  tests:   # nom exigé par le ruleset de main : ne pas le changer sans changer le ruleset
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - name: Clé de notification jetable
+        run: |
+          node -e "crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign']).then(k => crypto.subtle.exportKey('jwk', k.privateKey)).then(({ kty, crv, x, y, d }) => console.log('VAPID=' + JSON.stringify({ kty, crv, x, y, d })))" > .dev.vars
+      - name: Tests, API comprise
+        run: |
+          npx -y wrangler@4 d1 migrations apply sansrancune --local
+          npx -y wrangler@4 dev --port 8787 > dev.log 2>&1 &
+          curl -s -o /dev/null --retry 60 --retry-connrefused --retry-delay 1 http://localhost:8787/ || { cat dev.log; exit 1; }
+          API=http://localhost:8787 node --test test/base.test.mjs || { cat dev.log; exit 1; }
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production   # le jeton n'est lisible que depuis main
+    concurrency: production   # jamais deux publications en même temps
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - name: Migrations puis publication
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          npx -y wrangler@4 d1 migrations apply sansrancune --remote
+          npx -y wrangler@4 deploy
