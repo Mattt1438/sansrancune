@@ -109,6 +109,21 @@ dialog h2:focus{outline:0}
 .how li{color:var(--dim);font-size:15.5px;line-height:1.35}
 .how b{display:block;color:var(--ink);font-weight:800;font-size:17px}
 @media (max-height:640px){.logo{display:none}.how{gap:8px;margin:10px 0 14px}dialog:has(.how){padding-top:20px}dialog:has(.how) .stack{gap:10px}dialog:has(.how) .err:empty{display:none}}
+.ideas{list-style:none;margin:6px 0 10px;padding:0;text-align:left}
+.ideas li{padding:16px 0}
+.ideas li+li{border-top:2px solid var(--veil)}
+.ideas p{margin:0 0 6px;max-width:none;text-wrap:pretty;overflow-wrap:anywhere}
+.ideas .txt{color:var(--ink);font-weight:800;font-size:17px;user-select:text;-webkit-user-select:text}
+.ideas .by{font-size:14px}
+.ideas .seg{margin:10px 0 4px}
+.verdict{display:inline-block;margin:4px 0;padding:4px 12px;border-radius:12px;background:var(--veil);font-size:14px}
+.verdict.acceptee,.verdict.faite{background:var(--accent);color:var(--on)}
+.ideas summary{padding:11px 0;font-weight:700;font-size:15px;cursor:pointer}
+.ideas form{display:flex;gap:8px;margin-top:10px}
+.ideas input{flex:1;min-width:0;height:52px;padding:0 14px;border-radius:16px;text-align:left;font-weight:600;font-size:16px}
+.ideas form .btn{width:auto}
+#fbBtn{position:relative}
+#fbBtn.new::after{content:"";position:absolute;top:1px;right:1px;width:13px;height:13px;border-radius:50%;background:var(--accent);border:2px solid var(--bg)}
 dialog .err{color:var(--ink);font-weight:800;min-height:1.4em;margin:-4px auto 0}
 .link{background:none;box-shadow:none;min-height:44px;color:var(--dim);font-weight:700;font-size:16px}
 

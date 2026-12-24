@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { GAMES, SEASONS, gameOf, dayNum, numDay } from '../public/games/index.js';
 import { load, record, ever, clock, today } from '../public/store.js';
 
@@ -50,6 +51,7 @@ test('sauvegarde abîmée réparée', () => {
   assert.deepEqual(load('pas du json').days, {});
   const s = load('{"days":{"20261221":{"game":"essaim","first":30,"best":"x"},"zut":1},"crews":5,"open":3}');
   assert.equal(s.days[20261221].best, 30); assert.equal(s.days[20261221].tries, 1); assert.deepEqual(s.crews, []); assert.equal(s.open, null);
+  assert.equal(s.news, 0); assert.equal(load('{"news":8}').news, 8);   // nouveautés déjà vues
   assert.equal(clock(65), '1 min 05'); assert.equal(clock(3700), '1 h 01');
 });
 
@@ -63,6 +65,18 @@ test('notifications : chiffrement conforme à la RFC 8291, adresses filtrées, h
   for (const u of ['http://fcm.googleapis.com/x', 'https://evil.com/fcm.googleapis.com', 'https://fcm.googleapis.com.evil.com/', 'https://localhost/', 'zut']) assert.ok(!allowed(u), u);
   assert.deepEqual(local('America/Toronto', new Date('2026-12-22T23:00:00Z')), { day: 20261222, hour: 18 });
   assert.deepEqual(local('Asia/Tokyo', new Date('2026-12-22T15:00:00Z')), { day: 20261223, hour: 0 });
+});
+
+test('idées : verdict à la fin du vote, sans la voix de l’auteur', () => {
+  const db = new DatabaseSync(':memory:'), dir = new URL('../worker/migrations/', import.meta.url); for (const f of readdirSync(dir).sort()) db.exec(readFileSync(new URL(f, dir), 'utf8'));
+  const verdict = (pour, contre, { fini = true, auteur = false, done = 0 } = {}) => {
+    const { id } = db.prepare('INSERT INTO ideas (player, text, done, ends) VALUES (?, ?, ?, unixepoch() + ?) RETURNING id').get('moi', 'x', done, fini ? 0 : 60), v = db.prepare('INSERT INTO votes VALUES (?, ?, ?)');
+    for (let i = 0; i < pour + contre; i++) v.run(id, 'p' + i, +(i < pour)); if (auteur) v.run(id, 'moi', 1);
+    return db.prepare('SELECT statut FROM idees WHERE id = ?').get(id).statut;
+  };
+  assert.equal(verdict(5, 0, { fini: false }), 'vote'); assert.equal(verdict(2, 1), 'acceptee'); assert.equal(verdict(2, 2), 'refusee');
+  assert.equal(verdict(1, 0), 'refusee'); assert.equal(verdict(1, 0, { auteur: true }), 'refusee'); assert.equal(verdict(0, 0), 'refusee'); assert.equal(verdict(2, 0, { done: 1 }), 'faite');
+  assert.equal(db.prepare("INSERT INTO ideas (player, text) VALUES ('a', 'b') RETURNING ends - created AS d").get().d, 3 * 86400);
 });
 
 const API = process.env.API;
@@ -109,6 +123,21 @@ test('API', { skip: !API }, async t => {
   assert.equal((await call(n, 'POST', '/feedback', { kind: 'idee', text: 'Un jeu de pêche' })).status, 200);
   for (const bad of [{ kind: 'zut', text: 'a' }, { kind: 'bug', text: ' ' }, { kind: 'jeu', text: '' }, { kind: 'jeu', rating: 9, text: 'a' }, { kind: 'idee', text: 'x'.repeat(1001) }])
     assert.equal((await call(n, 'POST', '/feedback', bad)).status, 400, JSON.stringify(bad).slice(0, 60));
+  // Idées : proposer, voter (pas pour soi, un seul vote modifiable), commenter
+  assert.equal((await call(n, 'GET', '/ideas')).status, 401);
+  const { id } = await call(a, 'POST', '/ideas', { text: ' Un jeu\nde pêche ' }), idea = async t => (await call(t, 'GET', '/ideas')).ideas.find(i => i.id === id), todo = async t => (await call(t, 'GET', `/board/${day}`)).votes;
+  assert.equal((await call(a, 'POST', '/ideas', { text: 'x'.repeat(501) })).status, 400);
+  assert.equal((await call(a, 'PUT', `/ideas/${id}/vote`, { yes: true })).status, 403);
+  assert.equal((await call(b, 'PUT', `/ideas/${id}/vote`, { yes: 1 })).status, 400);
+  assert.equal((await call(b, 'PUT', '/ideas/999999999/vote', { yes: true })).status, 404);
+  const before = await todo(b);
+  await call(b, 'PUT', `/ideas/${id}/vote`, { yes: false }); await call(b, 'PUT', `/ideas/${id}/vote`, { yes: true }); await call(x, 'PUT', `/ideas/${id}/vote`, { yes: false });
+  assert.equal(await todo(b), before - 1);
+  assert.equal((await call(b, 'POST', `/ideas/${id}/comments`, { text: ' ' })).status, 400);
+  await call(b, 'POST', `/ideas/${id}/comments`, { text: 'Oui !' });
+  const { left, ...seen } = await idea(b); assert.ok(left > 259100 && left <= 259200);
+  assert.deepEqual(seen, { id, name: Ana, text: 'Un jeu de pêche', pour: 1, contre: 1, statut: 'vote', me: false, vote: 1, comments: [{ name: Bob, text: 'Oui !' }] });
+  assert.equal((await idea(a)).me, true); assert.equal((await idea(a)).vote, null);
   // Notifications : abonnement valide seulement, et seulement vers un vrai service de notification
   const P = 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/test-' + u, p256dh: P, auth: 'BTBZMqHH6r4Tts7J_aSIgg', tz: 'America/Toronto' };
   assert.match((await call(b, 'GET', '/push')).key, /^B[\w-]{86}$/);
@@ -120,7 +149,9 @@ test('API', { skip: !API }, async t => {
   assert.equal((await call(a2, 'PUT', '/me', { name: Ana.toUpperCase().replace('A', 'À') })).status, 409);
   assert.equal((await call(a2, 'GET', '/me')).status, 401);
   await call(a2, 'PUT', '/me', { name: 'Tmp ' + u }); await call(a2, 'POST', '/scores', { scores: [{ ...g, first: 700, best: 800, tries: 2, time: 5 }] });
+  await call(a2, 'PUT', `/ideas/${id}/vote`, { yes: true }); assert.equal((await idea(a)).pour, 2);
   assert.equal((await call(a2, 'PUT', '/me', { name: Ana, claim: true })).name, Ana);
+  assert.equal((await idea(a2)).me, true); assert.equal((await idea(a)).pour, 1);   // devenu l'auteur, son vote ne compte plus
   assert.deepEqual(await mien(a2), { ...avant, best: 800, tries: avant.tries + 2, time: avant.time + 5 });
   assert.deepEqual(await mien(a), await mien(a2));
   assert.equal((await call(a, 'GET', `/board/${day}`)).rows.filter(r => r.name.endsWith(u) && r.name !== Bob).length, 1);

@@ -39,7 +39,9 @@ async function route(req, env, path, ctx) {
       await env.DB.batch([
         q(`INSERT INTO scores (day, player, game, first, best, tries, time) SELECT day, ?1, game, first, best, tries, time FROM scores WHERE player = ?2
           ON CONFLICT (day, player) DO UPDATE SET best = max(best, excluded.best), tries = tries + excluded.tries, time = time + excluded.time WHERE game = excluded.game`, twin.id, me),
-        q('DELETE FROM scores WHERE player = ?', me), q('UPDATE feedback SET player = ? WHERE player = ?', twin.id, me), q('UPDATE devices SET player = ? WHERE player = ?', twin.id, me), q('UPDATE subs SET player = ? WHERE player = ?', twin.id, me),
+        q('DELETE FROM scores WHERE player = ?', me), q('UPDATE feedback SET player = ? WHERE player = ?', twin.id, me),
+        q('UPDATE ideas SET player = ? WHERE player = ?', twin.id, me), q('UPDATE comments SET player = ? WHERE player = ?', twin.id, me), q('UPDATE OR IGNORE votes SET player = ? WHERE player = ?', twin.id, me), q('DELETE FROM votes WHERE player = ?', me),
+        q('UPDATE devices SET player = ? WHERE player = ?', twin.id, me), q('UPDATE subs SET player = ? WHERE player = ?', twin.id, me),
         q('DELETE FROM players WHERE id = ?', me), q('INSERT OR REPLACE INTO devices (id, player) VALUES (?, ?)', device, twin.id)]);
       return { name: twin.name };
     }
@@ -104,7 +106,39 @@ async function route(req, env, path, ctx) {
       FROM scores s JOIN players p ON p.id = s.player WHERE s.game = ?2 GROUP BY s.player ORDER BY best DESC, s.day LIMIT 100`, me, m[1].slice(8)).all()
       : await q(`SELECT p.name, s.game, s.first, s.best, s.tries, s.time, s.player = ?1 AS me FROM scores s JOIN players p ON p.id = s.player
       WHERE s.day = ?2 ORDER BY s.best DESC, s.first DESC, s.tries, s.time LIMIT 100`, me, +m[1]).all();
-    return { rows: results.map(r => ({ ...r, me: !!r.me })) };
+    // `votes` : idées qui attendent le vote du joueur (pastille de l'accueil).
+    const { n } = await q('SELECT count(*) AS n FROM idees i WHERE statut = ?1 AND player <> ?2 AND NOT EXISTS (SELECT 1 FROM votes WHERE idea = i.id AND player = ?2)', 'vote', me).first();
+    return { rows: results.map(r => ({ ...r, me: !!r.me })), votes: n };
+  }
+  // Boîte à idées. La règle du vote est dans la vue `idees`. ponytail: 50 idées au plus, paginer au-delà.
+  if (key === 'GET /ideas') {
+    const [ideas, comments] = await env.DB.batch([
+      q(`SELECT i.id, de AS name, texte AS text, pour, contre, statut, ends - unixepoch() AS "left", i.player = ?1 AS me, v.yes AS vote
+        FROM idees i LEFT JOIN votes v ON v.idea = i.id AND v.player = ?1 ORDER BY statut = 'vote' DESC, i.id DESC LIMIT 50`, me),
+      q('SELECT c.idea, p.name, c.text FROM comments c JOIN players p ON p.id = c.player ORDER BY c.id')]);
+    return { ideas: ideas.results.map(i => ({ ...i, me: !!i.me, comments: comments.results.filter(c => c.idea === i.id).map(({ name, text }) => ({ name, text })) })) };
+  }
+  if (key === 'POST /ideas') {
+    const msg = text((await body(req)).text, 500, 'Idée');
+    if ((await q('SELECT count(*) AS n FROM ideas WHERE player = ? AND created > unixepoch() - 86400', me).first()).n >= 5) throw new Refus(429, 'Cinq idées par jour, c’est déjà beaucoup. Reviens demain.');
+    return q('INSERT INTO ideas (player, text) VALUES (?, ?) RETURNING id', me, msg).first();
+  }
+  if ((m = /^(PUT|POST) \/ideas\/(\d{1,9})\/(vote|comments)$/.exec(key))) {
+    const id = +m[2], b = await body(req), idea = await q('SELECT player, statut FROM idees WHERE id = ?', id).first();
+    if (!idea) throw new Refus(404, 'Cette idée n’existe plus.');
+    if (m[1] === 'PUT' && m[3] === 'vote') {
+      if (typeof b.yes !== 'boolean') throw new Refus(400, 'Vote invalide.');
+      if (idea.player === me) throw new Refus(403, 'On ne vote pas pour sa propre idée.');
+      if (idea.statut !== 'vote') throw new Refus(409, 'Le vote est terminé.');
+      await q('INSERT INTO votes (idea, player, yes) VALUES (?, ?, ?) ON CONFLICT (idea, player) DO UPDATE SET yes = excluded.yes', id, me, +b.yes).run();
+      return { ok: true };
+    }
+    if (m[1] === 'POST' && m[3] === 'comments') {
+      const msg = text(b.text, 300, 'Commentaire');
+      if ((await q('SELECT count(*) AS n FROM comments WHERE player = ? AND created > unixepoch() - 86400', me).first()).n >= 50) throw new Refus(429, 'Tu as beaucoup commenté aujourd’hui. Reviens demain.');
+      await q('INSERT INTO comments (idea, player, text) VALUES (?, ?, ?)', id, me, msg).run();
+      return { ok: true };
+    }
   }
   // Équipages (classements privés) : prêts et testés, mais l'app ne les propose pas pour l'instant.
   if (key === 'POST /crews') {

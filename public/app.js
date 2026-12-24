@@ -6,7 +6,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const S = load(); Snd.muted = S.muted;
 const persist = () => save(S);
-const VERSION = '7';
+const VERSION = '8';
 const TAB = Math.random();               // distingue les onglets ouverts en même temps
 let day = today(), game = GAMES[gameOf(day)], boardDay = day, records = false;
 const val = (n, g = game) => nf(n) + (g.unit ? ' ' + g.unit : '');   // espace insécable
@@ -125,7 +125,8 @@ async function board() {
   show(me ? [me] : [], me || !S.name ? '' : 'Chargement…');
   if (!S.name) return;
   try {
-    await sync(); let { rows } = await api('GET', `/board/${records ? 'records/' + gid : boardDay}`), msg = ''; if (id !== boardReq) return;
+    await sync(); let { rows, votes } = await api('GET', `/board/${records ? 'records/' + gid : boardDay}`), msg = ''; if (id !== boardReq) return;
+    badge(votes);
     if (me && !S.days[boardDay]?.sent && !records) { if (!rows.some(r => r.me)) rows = [me, ...rows].sort((a, b) => b.best - a.best); msg = 'Ton score n’est pas encore parti. Vérifie la date de ton téléphone.'; }
     else if (!rows.length) msg = n || records ? 'Personne n’a joué ce jour-là.' : 'Personne n’a encore joué. À toi l’honneur.';
     show(rows, msg); if (now) $('teaser').textContent = teaser(rows);
@@ -185,23 +186,70 @@ function welcome() {
   sheet(el('img', { src: 'icon.svg', alt: '', className: 'logo' }), h, el('ul', { className: 'how' }, ...[['Un jeu par jour', 'Le même pour tous. Demain, un autre.'], ['Autant d’essais que tu veux', 'Ton meilleur score te classe.'], ['Bats tes amis', 'Envoie-leur ton score, sans rancune.']].map(([a, b]) => el('li', {}, el('b', { textContent: a }), b))), f);
 }
 
+/* ---------- Quoi de neuf : montré une fois à chaque joueur après une mise à jour ---------- */
+// Une ligne par nouveauté, la plus récente en haut : [VERSION qui l'apporte, titre, explication]. Qui a sauté des versions voit tout ce qu'il a manqué.
+const NEWS = [
+  [8, 'La boîte à idées', 'Propose un jeu ou un changement. Les autres ont 3 jours pour voter et commenter. Touche la bulle en haut de l’accueil.'],
+];
+function news() {
+  const fresh = NEWS.filter(([v]) => v > S.news); if (!fresh.length || dlg.open) return;
+  S.news = NEWS[0][0]; persist(); if (!S.name) return;   // un nouveau joueur n'a rien manqué
+  sheet(el('h2', { textContent: 'Quoi de neuf' }), el('ul', { className: 'how' }, ...fresh.map(([, a, b]) => el('li', {}, el('b', { textContent: a }), b))), btn('Compris', close));
+}
+
 /* ---------- Avis : sur un jeu, une idée, un bug ---------- */
-const KINDS = { jeu: ['Ce jeu', 'Ce qui te plaît, ce qui t’énerve'], idee: ['Une idée', 'Décris le mini-jeu dont tu rêves'], bug: ['Un bug', 'Que faisais-tu, et que s’est-il passé ?'] };
-function feedback(g, kind = 'jeu', back = close) {
+const KINDS = { jeu: ['Ce jeu', 'Ce qui te plaît, ce qui t’énerve'], idee: ['Les idées', 'Un jeu, un changement, une folie…'], bug: ['Un bug', 'Que faisais-tu, et que s’est-il passé ?'] };
+const chips = (list, on, pick) => { const d = el('div', { className: 'seg' }); d.append(...list.map(([v, t]) => { const b = el('button', { type: 'button', textContent: t, onclick: () => { pick(v); for (const x of d.children) x.setAttribute('aria-pressed', x === b); } }); b.setAttribute('aria-pressed', v === on); return b; })); return d; };
+const kinds = (on, pick) => chips(Object.entries(KINDS).map(([k, v]) => [k, v[0]]), on, pick);
+// `draft` : le texte déjà écrit suit d'un onglet à l'autre.
+function feedback(g, kind = 'jeu', back = close, draft = '') {
   let rating = 0;
-  const area = el('textarea', { rows: 4, maxLength: 1000 }), err = el('p', { className: 'err', role: 'alert' }), ok = btn('Envoyer'), note = el('p', { className: 'note' });
-  const chips = (list, on, pick) => { const d = el('div', { className: 'seg' }); d.append(...list.map(([v, t]) => { const b = el('button', { type: 'button', textContent: t, onclick: () => { pick(v); for (const x of d.children) x.setAttribute('aria-pressed', x === b); } }); b.setAttribute('aria-pressed', v === on); return b; })); return d; };
+  const area = el('textarea', { rows: 4, maxLength: 1000, value: draft }), err = el('p', { className: 'err', role: 'alert' }), ok = btn('Envoyer'), note = el('p', { className: 'note' });
   const rate = chips([[3, 'J’adore'], [2, 'Correct'], [1, 'Bof']], 0, v => { rating = v; });
   const set = k => { kind = k; rate.hidden = k !== 'jeu'; area.placeholder = area.ariaLabel = KINDS[k][1]; note.textContent = k === 'bug' ? 'On joint la version du jeu et le modèle de ton appareil.' : ''; note.hidden = k !== 'bug'; };
   const f = el('form', { className: 'stack', onsubmit: async e => {
     e.preventDefault(); const text = area.value.trim(); err.textContent = '';
     if (!text && !(kind === 'jeu' && rating)) { err.textContent = kind === 'jeu' ? 'Choisis une note ou écris un mot.' : 'Écris quelques mots.'; return; }
     ok.disabled = true; token();
-    try { await api('POST', '/feedback', { kind, game: kind === 'idee' ? null : g.id, rating: kind === 'jeu' && rating ? rating : null, text, ...(kind === 'bug' && { context: `${VERSION} ${innerWidth}x${innerHeight} ${navigator.userAgent}`.slice(0, 300) }) }); back(); toast('Merci, c’est noté.'); }
+    try { await api('POST', '/feedback', { kind, game: g.id, rating: kind === 'jeu' && rating ? rating : null, text, ...(kind === 'bug' && { context: `${VERSION} ${innerWidth}x${innerHeight} ${navigator.userAgent}`.slice(0, 300) }) }); back(); toast('Merci, c’est noté.'); }
     catch (x) { err.textContent = x.status ? x.message : 'Pas de réseau. Ton texte reste ici, réessaie dans un instant.'; }
     ok.disabled = false;
-  } }, chips(Object.entries(KINDS).map(([k, v]) => [k, v[0]]), kind, set), rate, area, note, err, ok);
+  } }, kinds(kind, k => k === 'idee' ? ideas(g, back, area.value) : set(k)), rate, area, note, err, ok);
   set(kind); sheet(el('h2', { textContent: 'Ton avis' }), el('p', { textContent: g.name }), f, btn('Annuler', back, 'link'));
+}
+const badge = n => { $('fbBtn').classList.toggle('new', n > 0); $('fbBtn').ariaLabel = n > 0 ? 'Voter pour une idée' : 'Donner un avis'; };
+const VERDICT = { acceptee: 'Acceptée', refusee: 'Refusée', faite: 'C’est en ligne' };
+const leftOf = s => s >= 86400 ? `encore ${Math.round(s / 86400)} j` : s >= 3600 ? `encore ${Math.round(s / 3600)} h` : 'moins d’une heure';
+// La boîte à idées : proposer, voter pendant 3 jours, commenter. Le serveur compte et rend le verdict.
+async function ideas(g, back = close, draft = '') {
+  if (!S.name) return welcome();
+  const err = el('p', { className: 'err', role: 'alert' }), list = el('ul', { className: 'ideas' }, el('li', { textContent: 'Chargement…' }));
+  const area = el('textarea', { rows: 2, maxLength: 500, placeholder: KINDS.idee[1], ariaLabel: 'Ton idée', value: draft });
+  // Un seul envoi à la fois ; en cas d'échec, le texte reste.
+  const send = async (b, ...req) => { b.disabled = true; err.textContent = ''; try { await api(...req); return true; } catch (x) { err.textContent = x.status ? x.message : 'Pas de réseau. Réessaie dans un instant.'; err.scrollIntoView({ block: 'nearest' }); } finally { b.disabled = false; } };
+  const card = (i, open) => {
+    const vote = yes => { const b = el('button', { type: 'button', textContent: yes ? `Pour ${i.pour}` : `Contre ${i.contre}`, onclick: async () => { if (await send(b, 'PUT', `/ideas/${i.id}/vote`, { yes })) refresh(`[data-id="${i.id}"] [aria-pressed=true]`); } }); b.setAttribute('aria-pressed', i.vote === +yes); return b; };
+    const say = el('input', { maxLength: 300, required: true, placeholder: 'Ton commentaire', ariaLabel: 'Ton commentaire', enterKeyHint: 'send', autocomplete: 'off' }), ok = btn('Envoyer', null, 'soft');
+    const talk = el('details', { open }, el('summary', { textContent: i.comments.length ? `${i.comments.length} commentaire${i.comments.length > 1 ? 's' : ''}` : 'Commenter' }), ...i.comments.map(c => el('p', {}, el('b', { textContent: c.name }), ' ' + c.text)),
+      el('form', { onsubmit: async e => { e.preventDefault(); if (await send(ok, 'POST', `/ideas/${i.id}/comments`, { text: say.value })) { say.value = ''; refresh(`[data-id="${i.id}"] input`); } } }, say, ok));
+    const li = el('li', {}, el('p', { className: 'txt', textContent: i.text }), el('p', { className: 'by', textContent: `${i.me ? 'Ton idée' : 'De ' + i.name}, ${i.statut === 'vote' ? leftOf(i.left) : `${i.pour} pour, ${i.contre} contre`}` }),
+      i.statut !== 'vote' ? el('b', { className: 'verdict ' + i.statut, textContent: VERDICT[i.statut] }) : i.me ? el('p', { className: 'by', textContent: `${i.pour} pour, ${i.contre} contre. Les autres votent.` }) : el('div', { className: 'seg' }, vote(true), vote(false)), talk);
+    li.dataset.id = i.id; return li;
+  };
+  const refresh = async focus => {
+    try {
+      await sync(); const all = (await api('GET', '/ideas')).ideas; if (!list.isConnected) return;
+      badge(all.filter(i => i.statut === 'vote' && !i.me && i.vote === null).length);
+      const drafts = {}; for (const li of list.querySelectorAll('li[data-id]')) drafts[li.dataset.id] = [li.querySelector('details').open, li.querySelector('input').value];   // rien de ce qui est ouvert ou écrit ne se perd
+      list.replaceChildren(...all.length ? all.map(i => { const [open, txt] = drafts[i.id] || [false, ''], li = card(i, open); li.querySelector('input').value = txt; return li; }) : [el('li', { textContent: 'Aucune idée pour l’instant. Lance la première.' })]);
+      if (focus) list.querySelector(focus)?.focus({ preventScroll: true });
+    } catch (x) { if (!list.querySelector('[data-id]')) list.replaceChildren(); err.textContent = x.status ? x.message : 'Hors ligne. Les idées reviendront avec le réseau.'; }
+  };
+  const ok = btn('Proposer au vote'), f = el('form', { className: 'stack', onsubmit: async e => {
+    e.preventDefault(); const text = area.value.trim(); if (!text) { err.textContent = 'Écris ton idée.'; return area.focus(); }
+    if (await send(ok, 'POST', '/ideas', { text })) { area.value = ''; toast('C’est parti. Les autres ont 3 jours pour voter.'); refresh(); }
+  } }, kinds('idee', k => k !== 'idee' && feedback(g, k, back, area.value)), area, el('p', { className: 'note', textContent: 'Les autres votent pendant 3 jours. Il faut au moins 2 pour, et plus de pour que de contre.' }), ok, err);
+  sheet(el('h2', { textContent: 'La boîte à idées' }), f, list, btn('Fermer', back, 'link')); await refresh();
 }
 
 /* ---------- Partie ---------- */
@@ -398,7 +446,7 @@ ranks.addEventListener('click', e => { if (e.target === ranks) ranks.close(); })
 ranks.addEventListener('close', () => { boardDay = day; records = false; board(); });
 $('modeDay').onclick = () => { records = false; board(); };
 $('modeAll').onclick = () => { records = true; board(); };
-$('fbBtn').onclick = () => feedback(game);
+$('fbBtn').onclick = () => $('fbBtn').classList.contains('new') ? ideas(game) : feedback(game);
 $('trainBtn').onclick = training;
 addEventListener('resize', () => { if (run) resize(); });
 addEventListener('online', () => { run ? sync() : board(); });
@@ -413,7 +461,7 @@ addEventListener('hashchange', route);
 })();
 // Un autre onglet a écrit : on reprend sa version, sans perdre la partie en cours ici.
 addEventListener('storage', e => { if (e.key !== 'sansrancune.v1') return; const o = S.open; Object.assign(S, load()); if (run?.on && !run.done && !run.lab) S.open = o; if (!run && !dlg.open) home(); });
-home(); route(); if (!S.name && !dlg.open) welcome(); requestAnimationFrame(frame);
+home(); route(); news(); if (!S.name && !dlg.open) welcome(); requestAnimationFrame(frame);
 if ('serviceWorker' in navigator) {
   // Nouvelle version installée : recharger, sinon anciens et nouveaux modules se mélangent. Jamais en pleine partie.
   if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { stale = true; if (!run && !dlg.open) location.reload(); });
