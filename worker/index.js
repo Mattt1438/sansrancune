@@ -110,7 +110,10 @@ async function route(req, env, path, ctx) {
       WHERE s.day = ?2 ORDER BY s.best DESC, s.first DESC, s.tries, s.time LIMIT 100`, me, +m[1]).all();
     // `votes` : idées qui attendent le vote du joueur (pastille de l'accueil). `idea` : la plus ancienne, proposée en fin de partie.
     const { n = 0, ...idea } = await q('SELECT i.id, de AS name, texte AS text, count(*) OVER () AS n FROM idees i WHERE statut = ?1 AND player <> ?2 AND NOT EXISTS (SELECT 1 FROM votes WHERE idea = i.id AND player = ?2) ORDER BY i.id LIMIT 1', 'vote', me).first() || {};
-    return { rows: results.map(r => ({ ...r, me: !!r.me })), votes: n, idea: n ? idea : null };
+    // `wins` : victoires des journées finies avant celle-ci. `last` : la dernière. ponytail: relit tous les scores, garder un total par joueur au-delà de quelques milliers de lignes.
+    const wins = m[1].startsWith('records/') ? [] : (await q(`SELECT p.name, count(*) AS n, max(v.day) AS last, v.player = ?1 AS me FROM victoires v JOIN players p ON p.id = v.player
+      WHERE v.day < ?2 GROUP BY v.player ORDER BY n DESC, last DESC LIMIT 100`, me, +m[1]).all()).results;
+    return { rows: results.map(r => ({ ...r, me: !!r.me })), votes: n, idea: n ? idea : null, wins: wins.map(w => ({ ...w, me: !!w.me })) };
   }
   // Boîte à idées. La règle du vote est dans la vue `idees`. ponytail: 50 idées au plus, paginer au-delà.
   if (key === 'GET /ideas') {

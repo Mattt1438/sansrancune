@@ -95,6 +95,13 @@ test('idées : verdict à la fin du vote, sans la voix de l’auteur', () => {
   assert.equal(db.prepare("INSERT INTO ideas (player, text) VALUES ('a', 'b') RETURNING ends - created AS d").get().d, 3 * 86400);
 });
 
+test('victoires : une par journée jouée à plusieurs, même ordre que le classement', () => {
+  const db = new DatabaseSync(':memory:'), dir = new URL('../worker/migrations/', import.meta.url); for (const f of readdirSync(dir).sort()) db.exec(readFileSync(new URL(f, dir), 'utf8'));
+  const s = db.prepare("INSERT INTO scores (day, player, game, first, best, tries, time) VALUES (?, ?, 'essaim', ?, ?, ?, 9)");
+  for (const r of [[1, 'a', 5, 90, 9], [1, 'b', 80, 80, 1], [2, 'a', 5, 90, 1], [2, 'b', 6, 90, 9], [3, 'a', 5, 90, 3], [3, 'b', 5, 90, 2], [4, 'a', 9, 9, 1]]) s.run(...r);
+  assert.deepEqual(db.prepare('SELECT day, player FROM victoires ORDER BY day').all().map(r => r.day + r.player), ['1a', '2b', '3b']);   // égalité : premier score, puis essais ; le jour 4, joué seul, ne compte pas
+});
+
 const API = process.env.API;
 test('API', { skip: !API }, async t => {
   const call = async (tok, method, path, body) => { const r = await fetch(API + '/api' + path, { method, headers: { authorization: 'Bearer ' + tok }, body: body && JSON.stringify(body) }); return { status: r.status, ...(await r.json()) }; };
@@ -133,6 +140,8 @@ test('API', { skip: !API }, async t => {
   assert.ok((await call(a, 'GET', `/board/${day}`)).rows.some(r => r.me && r.best === 90 && r.first === 50));
   assert.deepEqual((await call(x, 'GET', `/board/${day}`)).rows.filter(r => r.me), []);
   const br = (await call(a, 'GET', '/board/records/essaim')).rows; assert.ok(ours(br).length >= 2); assert.ok(br.every((r, i) => !i || br[i - 1].best >= r.best));
+  // Victoires : seulement les journées finies avant celle demandée
+  const wins = async d => (await call(a, 'GET', `/board/${d}`)).wins; assert.deepEqual(await wins(20261221), []); assert.ok((await wins(day)).every(w => w.n > 0 && w.last < day && w.name));
   // Avis : sans compte, avec validation
   const n = tok();
   assert.equal((await call(n, 'POST', '/feedback', { kind: 'jeu', game: 'essaim', rating: 3, text: '' })).status, 200);
