@@ -26,11 +26,11 @@ export const allowed = u => { try { const { protocol, host } = new URL(u); retur
 
 // list : [{ endpoint, p256dh, auth, msg: { title, body, tag } }]
 export async function send(env, list) {
-  const signed = {}, dead = [];
+  const signed = {}, dead = [];   // urgency high : en « normal », Android peut retarder l'envoi quand le téléphone dort
   await Promise.all(list.map(async s => {
     try {
       const aud = new URL(s.endpoint).origin;
-      const res = await fetch(s.endpoint, { method: 'POST', body: await encrypt(s, JSON.stringify(s.msg)), headers: { authorization: await (signed[aud] ||= vapid(env, aud, env.SITE)), 'content-encoding': 'aes128gcm', 'content-type': 'application/octet-stream', ttl: '14400', urgency: 'normal' } });
+      const res = await fetch(s.endpoint, { method: 'POST', body: await encrypt(s, JSON.stringify(s.msg)), headers: { authorization: await (signed[aud] ||= vapid(env, aud, env.SITE)), 'content-encoding': 'aes128gcm', 'content-type': 'application/octet-stream', ttl: '14400', urgency: 'high' } });
       if (res.status === 404 || res.status === 410) dead.push(s.endpoint); else if (!res.ok) console.error('push', aud, res.status, (await res.text()).slice(0, 200));
     } catch (e) { console.error('push', e); }
   }));

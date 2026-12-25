@@ -1,5 +1,5 @@
 // Incrémenter VERSION à chaque déploiement, sinon les téléphones installés gardent l'ancien cache.
-const VERSION = 'sansrancune-8';
+const VERSION = 'sansrancune-9';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'core.js', 'perso.js', 'store.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png',
   'games/index.js', ...['lancer', 'essaim', 'trounoir', 'carrousel', 'tremplin', 'golf', 'rover', 'goupilles', 'passerelle', 'tour', 'boulons', 'bouchon',
     'penalty', 'sumo', 'alunissage', 'rempart', 'cascade', 'boule', 'fioles', 'triplette', 'curling',
