@@ -6,7 +6,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const S = load(); Snd.muted = S.muted;
 const persist = () => save(S);
-const VERSION = '9';
+const VERSION = '10';
 const TAB = Math.random();               // distingue les onglets ouverts en même temps
 let day = today(), game = GAMES[gameOf(day)], boardDay = day, records = false;
 const val = (n, g = game) => nf(n) + (g.unit ? ' ' + g.unit : '');   // espace insécable
@@ -125,12 +125,18 @@ async function board() {
   show(me ? [me] : [], me || !S.name ? '' : 'Chargement…');
   if (!S.name) return;
   try {
-    await sync(); let { rows, votes } = await api('GET', `/board/${records ? 'records/' + gid : boardDay}`), msg = ''; if (id !== boardReq) return;
-    badge(votes);
+    await sync(); let { rows, votes, wins } = await api('GET', `/board/${records ? 'records/' + gid : boardDay}`), msg = ''; if (id !== boardReq) return;
+    badge(votes); if (now) victories(wins || []);
     if (me && !S.days[boardDay]?.sent && !records) { if (!rows.some(r => r.me)) rows = [me, ...rows].sort((a, b) => b.best - a.best); msg = 'Ton score n’est pas encore parti. Vérifie la date de ton téléphone.'; }
     else if (!rows.length) msg = n || records ? 'Personne n’a joué ce jour-là.' : 'Personne n’a encore joué. À toi l’honneur.';
     show(rows, msg); if (now) $('teaser').textContent = teaser(rows);
   } catch (e) { if (id === boardReq) show(me ? [me] : [], navigator.onLine && e.status ? e.message : 'Hors ligne. Ton score partira au retour du réseau.'); }
+}
+// Le gagnant d'hier, puis les trois premiers au total, et toi.
+function victories(list) {
+  const w = list.find(v => v.last === numDay(dayNum(day) - 1));
+  $('wins').hidden = !list.length;
+  $('wins').replaceChildren(...w ? [el('b', { textContent: w.me ? 'Tu as gagné hier' : `${w.name} a gagné hier` })] : [], el('span', { textContent: 'Victoires : ' + list.filter((v, i) => i < 3 || v.me).map(v => `${v.me ? 'toi' : v.name} ${v.n}`).join(', ') }));
 }
 // Une ligne sur l'accueil : où tu en es aujourd'hui.
 function teaser(rows) {
@@ -190,6 +196,7 @@ function welcome() {
 /* ---------- Quoi de neuf : montré une fois à chaque joueur après une mise à jour ---------- */
 // Une ligne par nouveauté, la plus récente en haut : [VERSION qui l'apporte, titre, explication]. Qui a sauté des versions voit tout ce qu'il a manqué.
 const NEWS = [
+  [10, 'Les victoires', 'Le meilleur score de la journée donne une victoire. L’accueil montre qui a gagné hier et le total de chacun. Touche la ligne pour voir le classement d’hier.'],
   [9, 'Ta place en fin de partie', 'Après chaque partie, tu vois ton rang et ce qu’il te manque pour passer devant. S’il y a une idée à voter, elle est là aussi.'],
   [8, 'La boîte à idées', 'Propose un jeu ou un changement. Les autres ont 3 jours pour voter et commenter. Touche la bulle en haut de l’accueil.'],
 ];
@@ -464,6 +471,7 @@ $('sound').onclick = () => { S.muted = Snd.muted = !S.muted; persist(); if (S.mu
 $('dayPrev').onclick = () => { boardDay = numDay(dayNum(boardDay) - 1); board(); };
 $('dayNext').onclick = () => { boardDay = numDay(dayNum(boardDay) + 1); board(); };
 $('ranksBtn').onclick = () => { ranks.showModal(); board(); };
+$('wins').onclick = () => { boardDay = numDay(dayNum(day) - 1); ranks.showModal(); board(); };
 $('ranksClose').onclick = () => ranks.close();
 $('invite').onclick = () => share('Un nouveau mini-jeu chaque jour, le même pour tout le monde. Viens te mesurer à moi.', link());
 $('notif').onclick = toggleBell; showBell();

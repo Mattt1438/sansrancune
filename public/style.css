@@ -26,6 +26,10 @@ h1,h2,.mark,#score{font-family:Unbounded,Manrope,sans-serif;font-weight:800;lett
 #home{display:flex;flex-direction:column;width:min(460px,100%);height:100vh;height:100dvh;min-height:460px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 14px) 22px calc(env(safe-area-inset-bottom) + 22px)}
 header{display:flex;gap:8px;align-items:center;position:relative;z-index:1}
 .mark{font-size:clamp(18px,5.6vw,22px);margin-right:auto}
+#wins{position:relative;z-index:1;align-self:center;max-width:100%;min-height:44px;margin-top:10px;padding:6px 18px;border-radius:18px;background:var(--veil);font-size:14px;line-height:1.35;color:var(--dim)}
+#wins>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#wins b{color:var(--ink);font-weight:800;font-size:16px}
+#wins:not([hidden])+.hero{margin-top:0}
 .hero{flex:1 1 0;min-height:0;display:flex;flex-direction:column;margin-top:-26px;text-align:center}
 #planet{display:block;flex:1 1 0;min-height:0;width:100%;object-fit:contain}
 #date{margin:0 0 2px;font-weight:700;color:var(--dim)}
