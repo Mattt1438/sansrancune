@@ -32,5 +32,10 @@ export function ever(s, game, except) {
   for (const d in s.days) if (s.days[d].game === game && +d !== except && (!r || s.days[d].best > r.best)) r = { best: s.days[d].best, day: +d };
   return r;
 }
+// Ta place parmi les autres : `next` est le rival juste devant, ou le premier poursuivant si personne n'est devant. `gap` : l'écart, 0 à égalité.
+export function place(rows, best) {
+  const others = rows.filter(r => !r.me).sort((a, b) => b.best - a.best), ahead = others.filter(r => r.best > best), next = ahead.at(-1) || others[0];
+  return next ? { rank: ahead.length + 1, of: others.length + 1, next: next.name, gap: Math.abs(next.best - best) } : null;
+}
 export function today(d = new Date()) { return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }
 export function clock(s) { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return h ? `${h} h ${String(m).padStart(2, '0')}` : m ? `${m} min ${String(s % 60).padStart(2, '0')}` : `${s} s`; }

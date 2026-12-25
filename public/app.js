@@ -1,12 +1,12 @@
 import { W, H, STEP, TAU, clamp, lerp, nf, rng, light, dark, fbm, Snd, Fx, vib } from './core.js';
 import { GAMES, SEASONS, gameOf, seedOf, dayNum, numDay } from './games/index.js';
-import { load, save, record, ever, today, clock } from './store.js';
+import { load, save, record, ever, place, today, clock } from './store.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const S = load(); Snd.muted = S.muted;
 const persist = () => save(S);
-const VERSION = '8';
+const VERSION = '9';
 const TAB = Math.random();               // distingue les onglets ouverts en même temps
 let day = today(), game = GAMES[gameOf(day)], boardDay = day, records = false;
 const val = (n, g = game) => nf(n) + (g.unit ? ' ' + g.unit : '');   // espace insécable
@@ -153,7 +153,8 @@ const close = () => dlg.close();
 dlg.addEventListener('click', e => { if (e.target === dlg && !run && !dlg.querySelector('form')) close(); });   // un toucher à côté n'efface pas un texte
 // Échap ou retour Android : Chrome peut fermer la fenêtre malgré tout, donc on réagit à la fermeture elle-même.
 dlg.addEventListener('close', () => { if (run?.done) quit(); else if (run?.paused) resume(); });
-function toast(s) { const t = $('toast'); t.textContent = s; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2600); }
+// `popover` : sinon le message passe derrière la fenêtre ouverte.
+function toast(s) { const t = $('toast'); t.hidePopover?.(); t.showPopover?.(); t.textContent = s; void t.offsetWidth; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), Math.max(2600, s.length * 60)); }
 async function share(text, url) {
   try { if (navigator.share) return await navigator.share({ text, url }); await navigator.clipboard.writeText(text + ' ' + url); toast('Copié. Colle-le à tes amis.'); }
   catch (e) { if (e.name !== 'AbortError') toast('Partage impossible ici.'); }
@@ -189,6 +190,7 @@ function welcome() {
 /* ---------- Quoi de neuf : montré une fois à chaque joueur après une mise à jour ---------- */
 // Une ligne par nouveauté, la plus récente en haut : [VERSION qui l'apporte, titre, explication]. Qui a sauté des versions voit tout ce qu'il a manqué.
 const NEWS = [
+  [9, 'Ta place en fin de partie', 'Après chaque partie, tu vois ton rang et ce qu’il te manque pour passer devant. S’il y a une idée à voter, elle est là aussi.'],
   [8, 'La boîte à idées', 'Propose un jeu ou un changement. Les autres ont 3 jours pour voter et commenter. Touche la bulle en haut de l’accueil.'],
 ];
 function news() {
@@ -232,7 +234,7 @@ async function ideas(g, back = close, draft = '') {
     const say = el('input', { maxLength: 300, required: true, placeholder: 'Ton commentaire', ariaLabel: 'Ton commentaire', enterKeyHint: 'send', autocomplete: 'off' }), ok = btn('Envoyer', null, 'soft');
     const talk = el('details', { open }, el('summary', { textContent: i.comments.length ? `${i.comments.length} commentaire${i.comments.length > 1 ? 's' : ''}` : 'Commenter' }), ...i.comments.map(c => el('p', {}, el('b', { textContent: c.name }), ' ' + c.text)),
       el('form', { onsubmit: async e => { e.preventDefault(); if (await send(ok, 'POST', `/ideas/${i.id}/comments`, { text: say.value })) { say.value = ''; refresh(`[data-id="${i.id}"] input`); } } }, say, ok));
-    const li = el('li', {}, el('p', { className: 'txt', textContent: i.text }), el('p', { className: 'by', textContent: `${i.me ? 'Ton idée' : 'De ' + i.name}, ${i.statut === 'vote' ? leftOf(i.left) : `${i.pour} pour, ${i.contre} contre`}` }),
+    const li = el('li', {}, el('p', { className: 'txt', textContent: i.text }), el('p', { className: 'by', textContent: `${i.me ? 'Ton idée' : 'De ' + i.name}, ${i.statut === 'vote' ? (i.left > 0 ? leftOf(i.left) : 'il manque des votes') : `${i.pour} pour, ${i.contre} contre`}` }),
       i.statut !== 'vote' ? el('b', { className: 'verdict ' + i.statut, textContent: VERDICT[i.statut] }) : i.me ? el('p', { className: 'by', textContent: `${i.pour} pour, ${i.contre} contre. Les autres votent.` }) : el('div', { className: 'seg' }, vote(true), vote(false)), talk);
     li.dataset.id = i.id; return li;
   };
@@ -248,7 +250,7 @@ async function ideas(g, back = close, draft = '') {
   const ok = btn('Proposer au vote'), f = el('form', { className: 'stack', onsubmit: async e => {
     e.preventDefault(); const text = area.value.trim(); if (!text) { err.textContent = 'Écris ton idée.'; return area.focus(); }
     if (await send(ok, 'POST', '/ideas', { text })) { area.value = ''; toast('C’est parti. Les autres ont 3 jours pour voter.'); refresh(); }
-  } }, kinds('idee', k => k !== 'idee' && feedback(g, k, back, area.value)), area, el('p', { className: 'note', textContent: 'Les autres votent pendant 3 jours. Il faut au moins 2 pour, et plus de pour que de contre.' }), ok, err);
+  } }, kinds('idee', k => k !== 'idee' && feedback(g, k, back, area.value)), area, el('p', { className: 'note', textContent: 'Les autres ont 3 jours pour voter, plus s’il manque des votes. Il faut au moins 2 pour, et plus de pour que de contre.' }), ok, err);
   sheet(el('h2', { textContent: 'La boîte à idées' }), f, list, btn('Fermer', back, 'link')); await refresh();
 }
 
@@ -304,16 +306,40 @@ function finish() {
   const out = record(S, { day: r.day, game: r.g.id, score: r.score, time: Math.max(1, r.time) }); persist(); sync();
   result(r, out);
 }
+// Sous le score : ta place du jour, puis une idée à voter. La fenêtre grandit vers le haut, donc les boutons bougent le moins possible.
+let asked = 0;   // une idée n'est proposée qu'une fois par ouverture de l'app
+async function rivals(r, spot, back) {
+  try { await sync(); const { rows, votes, idea } = await api('GET', `/board/${r.day}`); badge(votes); r.rows = rows; if (idea && idea.id > asked) { r.idea = idea; asked = idea.id; } } catch (e) { return; }   // hors ligne : on s'en passe
+  if (!spot.isConnected) return;
+  spot.replaceChildren(...standing(r, back)); if (r.idea) hush();   // petit écran : le vote peut arriver sous un doigt qui visait « Rejouer »
+}
+function standing(r, back) {
+  if (!r.rows) return [];
+  const p = place(r.rows, S.days[r.day].best), i = r.idea, n = p && val(p.gap, r.g);
+  const line = el('p', { className: 'place', textContent: !p ? 'Personne d’autre n’a encore joué aujourd’hui.' : p.rank > 1 ? `Tu es ${p.rank}e sur ${p.of}. ${p.next} est devant de ${n}.` : p.gap ? `Tu mènes, avec ${n} d’avance sur ${p.next}.` : `À égalité avec ${p.next}. Fais mieux pour passer devant.` });
+  if (!i) return [line];
+  const vote = yes => el('button', { type: 'button', textContent: yes ? 'Pour' : 'Contre', onclick: async () => {
+    for (const b of seg.children) b.disabled = true;
+    try { await api('PUT', `/ideas/${i.id}/vote`, { yes }); r.idea = null; box.replaceChildren(el('p', { className: 'by', textContent: 'C’est voté, merci.' })); }
+    catch (x) { if (x.status) { r.idea = null; box.remove(); } for (const b of seg.children) b.disabled = false; toast(x.status ? x.message : 'Pas de réseau. Réessaie dans un instant.'); }
+  } });
+  const seg = el('div', { className: 'seg' }, vote(true), vote(false));
+  const box = el('div', { className: 'ask' }, el('p', { className: 'by', textContent: `${i.name} propose` }), el('button', { type: 'button', className: 'txt', textContent: i.text, onclick: () => { r.idea = null; ideas(r.g, back); } }), seg);
+  return [line, box];
+}
+const hush = () => { dlg.classList.add('wait'); clearTimeout(hush.t); hush.t = setTimeout(() => dlg.classList.remove('wait'), 550); };
 function result(r, out) {
   const d = S.days[r.day], big = el('p', { className: 'big', textContent: val(0, r.g) }), fresh = out.first || out.record;
   const old = out.lab ? null : ever(S, r.g.id, r.day);
   const title = out.lab ? 'Entraînement' : out.absolute ? 'Record absolu' : out.first ? 'Premier score' : out.record ? 'Record du jour' : r.score === d.best ? 'Égalité' : 'Pas cette fois';
   const line = out.lab ? 'Hors classement.' : out.absolute ? 'Ton meilleur score de tous les temps à ce jeu.' : out.first ? (old ? `Il est gravé. Ton record absolu : ${val(old.best, r.g)}.` : 'Il est gravé. Maintenant, fais mieux.') : out.record ? `${val(r.score - out.prev, r.g)} de mieux qu’avant.` : `Ton record : ${val(d.best, r.g)}.`;
-  sheet(el('h2', { textContent: title }), big, el('p', { textContent: line }),
+  const back = () => result(r, out), spot = out.lab ? null : el('div', {}, ...standing(r, back));
+  sheet(el('h2', { textContent: title }), big, el('p', { textContent: line }), ...spot ? [spot] : [],
     el('div', { className: 'stack' }, btn('Rejouer', () => start(r.g, r.day, r.lab)), el('div', { className: 'pair' }, btn(r.lab ? 'Autre jeu' : 'Accueil', quit, 'soft'), r.lab ? null : btn('Défier', () => {
       share(`${r.g.name} : ${val(d.best, r.g)} en ${d.tries} essai${d.tries > 1 ? 's' : ''}. Sans rancune.`, link());
-    }, 'soft')), fresh && bell === false && Notification.permission === 'default' ? btn('Me prévenir si on me bat', e => { e.currentTarget.remove(); toggleBell(); }, 'link') : null, btn('Donner mon avis', () => feedback(r.g, 'jeu', () => result(r, out)), 'link')));
-  if (!r.sung) { dlg.classList.add('wait'); setTimeout(() => dlg.classList.remove('wait'), 550); }   // un tapotage de fin de partie ne saute pas le résultat
+    }, 'soft')), fresh && (apple || bell === false && Notification.permission === 'default') ? btn('Me prévenir si on me bat', e => { e.currentTarget.remove(); toggleBell(); }, 'link') : null, btn('Donner mon avis', () => feedback(r.g, 'jeu', back), 'link')));
+  if (spot && !r.sung) rivals(r, spot, back);
+  if (!r.sung) hush();   // un tapotage de fin de partie ne saute pas le résultat
   if (fresh && !r.sung) Snd.win(); r.sung = true;
   const t0 = performance.now(), dur = 700; (function up(t) { const k = clamp((t - t0) / dur, 0, 1); big.textContent = val(r.score * (1 - (1 - k) ** 3), r.g); if (k < 1 && big.isConnected) requestAnimationFrame(up); })(t0);
 }
@@ -401,9 +427,9 @@ let bell = null;   // null : impossible ici, false : coupées, true : actives
 const canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const apple = !canPush && navigator.maxTouchPoints > 1 && /iPhone|iPad|Macintosh/.test(navigator.userAgent);   // sur iPhone, seulement une fois l'app installée
 const subOf = async () => (await navigator.serviceWorker.ready).pushManager;
-async function bind() {
+async function bind(test) {
   const s = await (await subOf()).getSubscription(); if (!s) return;
-  const { endpoint, keys } = s.toJSON(); await api('PUT', '/push', { endpoint, ...keys, tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
+  const { endpoint, keys } = s.toJSON(); await api('PUT', '/push', { endpoint, ...keys, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(test && { test }) });
 }
 function showBell() { const b = $('notif'); b.hidden = bell === null && !apple; b.textContent = bell ? 'Notifications activées' : 'Me prévenir si on me bat'; b.setAttribute('aria-pressed', !!bell); }
 async function toggleBell() {
@@ -415,8 +441,8 @@ async function toggleBell() {
     }
     if (await Notification.requestPermission() !== 'granted') return toast('Les notifications sont bloquées dans les réglages du navigateur.');
     const pm = await subOf(), { key } = await api('GET', '/push'); await (await pm.getSubscription())?.unsubscribe();
-    await pm.subscribe({ userVisibleOnly: true, applicationServerKey: key }); await bind(); bell = true; showBell();
-    toast('C’est noté. On te prévient si on te bat, et vers 18 h si tu n’as pas joué.');
+    await pm.subscribe({ userVisibleOnly: true, applicationServerKey: key }); await bind(true); bell = true; showBell();
+    toast('C’est activé. Ferme l’app : une notification d’essai arrive dans 10 secondes.');
   } catch (e) { toast(e.status ? e.message : 'Impossible d’activer les notifications pour l’instant.'); }
 }
 if (canPush) subOf().then(pm => pm.getSubscription()).then(s => { bell = !!s && Notification.permission === 'granted'; showBell(); if (bell && pulled) bind().catch(() => {}); }).catch(() => {});

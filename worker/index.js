@@ -1,5 +1,5 @@
 // API de Sans rancune. Les fichiers du jeu sont servis directement par Cloudflare ; seul /api/* passe ici.
-import { allowed, beaten, publicKey, raw, remind } from './push.js';
+import { allowed, beaten, publicKey, raw, remind, send } from './push.js';
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // sans I, O, 0, 1 : un code se dicte sans erreur
 const MAX_CREW = 50, GAME = /^[a-z]{2,20}$/, OPENING = 20261221;
 class Refus extends Error { constructor(status, msg) { super(msg); this.status = status; } }
@@ -71,6 +71,8 @@ async function route(req, env, path, ctx) {
     try { ok &&= raw(b.p256dh).length === 65 && raw(b.auth).length === 16 && !!new Intl.DateTimeFormat('fr', { timeZone: b.tz }); } catch (e) { ok = false; }
     if (!ok) throw new Refus(400, 'Notifications impossibles sur ce navigateur.');
     await q('INSERT INTO subs (endpoint, player, p256dh, auth, tz) VALUES (?, ?, ?, ?, ?) ON CONFLICT (endpoint) DO UPDATE SET player = excluded.player, p256dh = excluded.p256dh, auth = excluded.auth, tz = excluded.tz', b.endpoint, me, b.p256dh, b.auth, b.tz).run();
+    // `test` : à l'activation, un essai différé laisse le temps de fermer l'app.
+    if (b.test === true && env.VAPID) ctx.waitUntil(new Promise(r => setTimeout(r, 10000)).then(() => send(env, [{ endpoint: b.endpoint, p256dh: b.p256dh, auth: b.auth, msg: { title: 'Les notifications marchent', body: 'On te prévient si on te bat, et vers 18 h si tu n’as pas joué.', tag: 'essai' } }])).catch(e => console.error(e)));
     return { ok: true };
   }
   if (key === 'DELETE /push') { await q('DELETE FROM subs WHERE endpoint = ? AND player = ?', String((await body(req)).endpoint), me).run(); return { ok: true }; }
@@ -106,9 +108,9 @@ async function route(req, env, path, ctx) {
       FROM scores s JOIN players p ON p.id = s.player WHERE s.game = ?2 GROUP BY s.player ORDER BY best DESC, s.day LIMIT 100`, me, m[1].slice(8)).all()
       : await q(`SELECT p.name, s.game, s.first, s.best, s.tries, s.time, s.player = ?1 AS me FROM scores s JOIN players p ON p.id = s.player
       WHERE s.day = ?2 ORDER BY s.best DESC, s.first DESC, s.tries, s.time LIMIT 100`, me, +m[1]).all();
-    // `votes` : idées qui attendent le vote du joueur (pastille de l'accueil).
-    const { n } = await q('SELECT count(*) AS n FROM idees i WHERE statut = ?1 AND player <> ?2 AND NOT EXISTS (SELECT 1 FROM votes WHERE idea = i.id AND player = ?2)', 'vote', me).first();
-    return { rows: results.map(r => ({ ...r, me: !!r.me })), votes: n };
+    // `votes` : idées qui attendent le vote du joueur (pastille de l'accueil). `idea` : la plus ancienne, proposée en fin de partie.
+    const { n = 0, ...idea } = await q('SELECT i.id, de AS name, texte AS text, count(*) OVER () AS n FROM idees i WHERE statut = ?1 AND player <> ?2 AND NOT EXISTS (SELECT 1 FROM votes WHERE idea = i.id AND player = ?2) ORDER BY i.id LIMIT 1', 'vote', me).first() || {};
+    return { rows: results.map(r => ({ ...r, me: !!r.me })), votes: n, idea: n ? idea : null };
   }
   // Boîte à idées. La règle du vote est dans la vue `idees`. ponytail: 50 idées au plus, paginer au-delà.
   if (key === 'GET /ideas') {

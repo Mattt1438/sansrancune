@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { GAMES, SEASONS, gameOf, dayNum, numDay } from '../public/games/index.js';
-import { load, record, ever, clock, today } from '../public/store.js';
+import { load, record, ever, place, clock, today } from '../public/store.js';
 
 test('calendrier : stable, équitable, sans répétition', () => {
   const s = SEASONS.at(-1), n = s.games.length, days = Array.from({ length: n * 40 }, (_, i) => numDay(dayNum(s.from) + i)), l = days.map(gameOf);
@@ -47,6 +47,12 @@ test('le record absolu survit au retour du jeu', () => {
   assert.deepEqual(ever(load(JSON.stringify(s)), 'essaim'), { best: 400, day: 20270110 });
   assert.equal(ever(s, 'fronde'), null);
 });
+test('place du jour : le rival juste devant, sinon le poursuivant', () => {
+  const rows = [{ name: 'A', best: 90 }, { name: 'B', best: 50 }, { name: 'Moi', best: 10, me: true }];   // la ligne du serveur peut être en retard : seul `best` compte
+  assert.deepEqual(place(rows, 40), { rank: 3, of: 3, next: 'B', gap: 10 }); assert.deepEqual(place(rows, 60), { rank: 2, of: 3, next: 'A', gap: 30 });
+  assert.deepEqual(place(rows, 100), { rank: 1, of: 3, next: 'A', gap: 10 }); assert.deepEqual(place(rows, 90), { rank: 1, of: 3, next: 'A', gap: 0 });
+  assert.equal(place(rows.slice(2), 10), null);
+});
 test('sauvegarde abîmée réparée', () => {
   assert.deepEqual(load('pas du json').days, {});
   const s = load('{"days":{"20261221":{"game":"essaim","first":30,"best":"x"},"zut":1},"crews":5,"open":3}');
@@ -67,6 +73,14 @@ test('notifications : chiffrement conforme à la RFC 8291, adresses filtrées, h
   assert.deepEqual(local('Asia/Tokyo', new Date('2026-12-22T15:00:00Z')), { day: 20261223, hour: 0 });
 });
 
+test('notifications : priorité haute, abonnement mort supprimé', async () => {
+  const { send } = await import('../worker/push.js'), { privateKey } = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign']), real = globalThis.fetch, seen = [], gone = [];
+  const env = { SITE: 'https://x.test', VAPID: JSON.stringify(await crypto.subtle.exportKey('jwk', privateKey)), DB: { prepare: () => ({ bind: e => e }), batch: async l => gone.push(...l) } };
+  globalThis.fetch = async (u, o) => { seen.push(o.headers); return new Response(null, { status: u.endsWith('mort') ? 410 : 201 }); };
+  try { await send(env, ['vif', 'mort'].map(e => ({ endpoint: 'https://fcm.googleapis.com/' + e, p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', auth: 'BTBZMqHH6r4Tts7J_aSIgg', msg: {} }))); } finally { globalThis.fetch = real; }
+  assert.deepEqual(seen.map(h => h.urgency), ['high', 'high']); assert.deepEqual(gone, ['https://fcm.googleapis.com/mort']);
+});
+
 test('idées : verdict à la fin du vote, sans la voix de l’auteur', () => {
   const db = new DatabaseSync(':memory:'), dir = new URL('../worker/migrations/', import.meta.url); for (const f of readdirSync(dir).sort()) db.exec(readFileSync(new URL(f, dir), 'utf8'));
   const verdict = (pour, contre, { fini = true, auteur = false, done = 0 } = {}) => {
@@ -75,7 +89,9 @@ test('idées : verdict à la fin du vote, sans la voix de l’auteur', () => {
     return db.prepare('SELECT statut FROM idees WHERE id = ?').get(id).statut;
   };
   assert.equal(verdict(5, 0, { fini: false }), 'vote'); assert.equal(verdict(2, 1), 'acceptee'); assert.equal(verdict(2, 2), 'refusee');
-  assert.equal(verdict(1, 0), 'refusee'); assert.equal(verdict(1, 0, { auteur: true }), 'refusee'); assert.equal(verdict(0, 0), 'refusee'); assert.equal(verdict(2, 0, { done: 1 }), 'faite');
+  assert.equal(verdict(1, 1), 'refusee'); assert.equal(verdict(0, 2), 'refusee');
+  for (const v of [verdict(1, 0), verdict(0, 1), verdict(0, 0), verdict(1, 0, { auteur: true })]) assert.equal(v, 'vote');   // moins de 2 votes : ça reste ouvert
+  assert.equal(verdict(0, 0, { done: 1 }), 'faite'); assert.equal(verdict(2, 0, { done: 1 }), 'faite');
   assert.equal(db.prepare("INSERT INTO ideas (player, text) VALUES ('a', 'b') RETURNING ends - created AS d").get().d, 3 * 86400);
 });
 
@@ -130,7 +146,8 @@ test('API', { skip: !API }, async t => {
   assert.equal((await call(a, 'PUT', `/ideas/${id}/vote`, { yes: true })).status, 403);
   assert.equal((await call(b, 'PUT', `/ideas/${id}/vote`, { yes: 1 })).status, 400);
   assert.equal((await call(b, 'PUT', '/ideas/999999999/vote', { yes: true })).status, 404);
-  const before = await todo(b);
+  const before = await todo(b), ask = (await call(b, 'GET', `/board/${day}`)).idea; assert.ok(ask.id <= id && ask.name && ask.text);
+  assert.notEqual((await call(a, 'GET', `/board/${day}`)).idea?.id, id);   // jamais sa propre idée
   await call(b, 'PUT', `/ideas/${id}/vote`, { yes: false }); await call(b, 'PUT', `/ideas/${id}/vote`, { yes: true }); await call(x, 'PUT', `/ideas/${id}/vote`, { yes: false });
   assert.equal(await todo(b), before - 1);
   assert.equal((await call(b, 'POST', `/ideas/${id}/comments`, { text: ' ' })).status, 400);

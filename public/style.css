@@ -89,7 +89,7 @@ h1{margin:0;font-size:clamp(28px,min(11.4vw,6.6dvh),54px);line-height:1;text-wra
 
 dialog{border:0;padding:26px 22px calc(env(safe-area-inset-bottom) + 24px);width:min(460px,100%);max-width:none;max-height:92dvh;margin:auto auto 0;border-radius:32px 32px 0 0;background:var(--bg);color:var(--ink);text-align:center;box-shadow:0 0 0 100vmax rgba(20,10,46,.5)}
 dialog::backdrop{background:none}
-dialog.wait .btn{pointer-events:none}
+dialog.wait :is(.btn,.ask button){pointer-events:none}
 dialog[open]{animation:rise .34s cubic-bezier(.2,1.2,.4,1)}
 @keyframes rise{from{transform:translateY(60%)}}
 @media (min-width:600px){dialog{margin:auto;border-radius:32px}}
@@ -109,6 +109,11 @@ dialog h2:focus{outline:0}
 .how li{color:var(--dim);font-size:15.5px;line-height:1.35}
 .how b{display:block;color:var(--ink);font-weight:800;font-size:17px}
 @media (max-height:640px){.logo{display:none}.how{gap:8px;margin:10px 0 14px}dialog:has(.how){padding-top:20px}dialog:has(.how) .stack{gap:10px}dialog:has(.how) .err:empty{display:none}}
+.place{color:var(--ink);font-weight:800}
+.ask{margin:0 0 20px;padding:14px;border-radius:20px;background:var(--veil)}
+.ask p{margin:0}
+.ask .by{font-size:14px}
+.ask .txt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;width:100%;min-height:44px;margin:0 0 6px;padding:8px 0;background:none;font-weight:800;font-size:17px;line-height:1.35;overflow-wrap:anywhere}
 .ideas{list-style:none;margin:6px 0 10px;padding:0;text-align:left}
 .ideas li{padding:16px 0}
 .ideas li+li{border-top:2px solid var(--veil)}
@@ -127,7 +132,7 @@ dialog h2:focus{outline:0}
 dialog .err{color:var(--ink);font-weight:800;min-height:1.4em;margin:-4px auto 0}
 .link{background:none;box-shadow:none;min-height:44px;color:var(--dim);font-weight:700;font-size:16px}
 
-#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 24px);transform:translate(-50%,120px);opacity:0;padding:13px 20px;border-radius:18px;background:#1b1035;color:#fff;font-weight:700;transition:.25s;pointer-events:none;z-index:9;width:max-content;max-width:calc(100% - 40px)}
+#toast{position:fixed;inset:auto;margin:0;border:0;left:50%;bottom:calc(env(safe-area-inset-bottom) + 24px);transform:translate(-50%,120px);opacity:0;padding:13px 20px;border-radius:18px;background:#1b1035;color:#fff;font-weight:700;transition:.25s;pointer-events:none;z-index:9;width:max-content;max-width:calc(100% - 40px)}
 #toast.on{transform:translate(-50%,0);opacity:1}
 
 #lab{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
