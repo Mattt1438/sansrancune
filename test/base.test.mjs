@@ -16,7 +16,10 @@ test('calendrier : stable, équitable, sans répétition', () => {
 });
 test('saison : numéro, durée et jeux à venir', () => {
   const s = d => { const { no, total, left } = seasonOf(d); return [no, total, left]; };
-  assert.deepEqual(s(20261221), [0, 4, 3]); assert.deepEqual(s(20261224), [0, 4, 0]); assert.deepEqual(s(20261225), [1, 26, 25]); assert.deepEqual(s(20270119), [1, 26, 0]);
+  assert.deepEqual(s(20261221), [1, 30, 29]); assert.deepEqual(s(20261224), [1, 30, 26]); assert.deepEqual(s(20261225), [1, 30, 25]); assert.deepEqual(s(20270119), [1, 30, 0]);
+  for (const d of [20261221, 20261224, 20261225, 20270119]) assert.deepEqual([seasonOf(d).from, seasonOf(d).to], [20261221, 20270119]);
+  // Le jeu de chaque journée est figé, même quand le décompte de la saison change
+  assert.equal([20261221, 20261222, 20261223, 20261224, 20261225, 20261226, 20261227, 20270119, 20270120].map(gameOf).join(), 'essaim,lancer,carrousel,trounoir,goupilles,tour,rover,fronde,lancer');
   assert.deepEqual(s(20270120), [2, 30, 29]); assert.deepEqual(s(20270218), [2, 30, 0]); assert.deepEqual(s(20270219), [3, 30, 29]); assert.equal(seasonOf(20270219).to, 20270320);
   for (let i = 0, d = 20261221; i < 200; i++, d = numDay(dayNum(d) + 1)) { const q = seasonOf(d), l = new Set(); for (let k = dayNum(q.from); k <= dayNum(q.to); k++) l.add(gameOf(numDay(k))); assert.equal(l.size, q.total, `un jeu revient dans la saison du ${d}`); }
 });
@@ -117,7 +120,7 @@ test('victoires : une par journée jouée à plusieurs, même ordre que le class
   assert.deepEqual(db.prepare('SELECT day, player FROM victoires ORDER BY day').all().map(r => r.day + r.player), ['1a', '2b', '3b']);   // égalité : premier score, puis essais ; le jour 4, joué seul, ne compte pas
 });
 
-test('couronne : le plus de points de la saison d’avant, sans le rodage ni la journée en cours', async () => {
+test('couronne : le plus de points de la saison d’avant, lancement compris, sans la journée en cours', async () => {
   const { default: worker } = await import('../worker/index.js'), db = new DatabaseSync(':memory:'), dir = new URL('../worker/migrations/', import.meta.url); for (const f of readdirSync(dir).sort()) db.exec(readFileSync(new URL(f, dir), 'utf8'));
   // D1 imité par SQLite : juste ce que le classement utilise.
   const DB = { prepare: sql => ({ bind: (...a) => { const p = Object.fromEntries(a.map((v, i) => [i + 1, v])), all = () => /\?1/.test(sql) ? db.prepare(sql).all(p) : db.prepare(sql).all(...a); return { all: async () => ({ results: all() }), first: async () => all()[0] ?? null }; } }), batch: l => Promise.all(l.map(q => q.all())) };
@@ -126,8 +129,8 @@ test('couronne : le plus de points de la saison d’avant, sans le rodage ni la 
   const gagne = (day, qui) => { for (const p of [hash, 'b', 'c']) sc.run(day, p, p === qui ? 90 : 10); };
   gagne(20261221, 'b'); for (const [d, q] of [[20261225, hash], [20261226, 'c'], [20270118, 'c'], [20270119, hash], [20270120, 'b'], [20270121, 'b'], [20270122, 'c']]) gagne(d, q);
   const vu = async d => { const r = await worker.fetch(new Request(`https://x.test/api/board/${d}`, { headers: { authorization: 'Bearer ' + tok } }), { DB, LIMIT: { limit: async () => ({ success: true }) } }, {}), j = await r.json(); assert.equal(r.status, 200, j.error); return [j.crown, j.race].map(l => l.map(w => w.name + w.n + (w.me ? '*' : '')).join(' ')); };
-  assert.deepEqual(await vu(20261222), ['', 'Bob1']); assert.deepEqual(await vu(20261226), ['', 'Ana5* Bob3 Cam2']); assert.deepEqual(await vu(20270119), ['', 'Cam12 Ana11* Bob7']);
-  assert.deepEqual(await vu(20270120), ['Ana21*', '']); assert.deepEqual(await vu(20270122), ['Ana21*', 'Bob10 Ana6* Cam4']); assert.deepEqual(await vu(20270219), ['Bob12', '']);   // la finale du 19 janvier compte double
+  assert.deepEqual(await vu(20261222), ['', 'Bob5 Ana3* Cam2']); assert.deepEqual(await vu(20261226), ['', 'Ana8* Bob8 Cam4']); assert.deepEqual(await vu(20270119), ['', 'Cam14 Ana14* Bob12']);
+  assert.deepEqual(await vu(20270120), ['Ana24*', '']); assert.deepEqual(await vu(20270122), ['Ana24*', 'Bob10 Ana6* Cam4']); assert.deepEqual(await vu(20270219), ['Bob12', '']);   // la finale du 19 janvier compte double
 });
 
 test('saison aux points : barème, cinq journées effacées, finale double, égalités, prix', async () => {
@@ -142,7 +145,7 @@ test('saison aux points : barème, cinq journées effacées, finale double, éga
   assert.equal(tot(bilan([...journee(0, ['ana', 'bob', 'cam']), ...journee(1, ['cam', 'bob', 'ana'])], s)), '1ana7 1cam7 3bob6'); assert.equal(couronne(bilan([...journee(0, ['ana', 'cam']), ...journee(1, ['cam', 'ana'])], s)).length, 2);
   assert.equal(tot(bilan([...journee(0, ['ana', 'x', 'bob']), ...journee(1, ['x', 'bob', 'y', 'ana']), ...journee(2, ['y', 'z', 'x', 'bob'])], s)).split(' ').slice(0, 2).join(' '), '1x10 2y7');
   assert.deepEqual(couronne(bilan(journee(0, ['ana']), s)), []);   // seul de toute la saison : pas de couronne
-  // Pendant le rodage : des victoires, rien ne s'efface
+  // Avant DEBUT : des victoires, rien ne s'efface
   assert.equal(tot(bilan(plein, { ...s, no: 0 })), '1ana25 2bob0');
   // Prix : Bob dernier à la mi-saison, premier à la fin
   const tour = [...Array(5).keys()].flatMap(i => journee(i, ['ana', 'cam', 'bob'])).concat([...Array(14).keys()].flatMap(i => journee(16 + i, ['bob', 'cam', 'ana']))), p = prix(tour, [{ player: 'cam', n: 3 }, { player: 'ana', n: 1 }], s);
