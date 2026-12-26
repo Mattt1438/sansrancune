@@ -32,6 +32,12 @@ export const GAMES = {
     pal: { ui: '#a81f30', bg: '#2c1a4d', ink: '#ffffff', accent: '#ffd23f', on: '#3a2500', land: '#fff3d6', sea: '#d8343f', high: '#38c6b4' }, load: () => import('./chamboule.js') },
   slalom: { name: 'Slalom géant', family: 'Arcade', unit: 'm', rule: 'Tape pour tourner, frôle les piquets.', gesture: 'tape', direct: true,
     pal: { bg: '#efe8ff', ink: '#2a1660', accent: '#d11a3c', on: '#ffffff', land: '#ffffff', sea: '#c9b8f2', high: '#ff8a9c' }, load: () => import('./slalom.js') },
+  hockey: { name: 'Gardien givré', family: 'Arcade', rule: 'Glisse le gardien, arrête les rondelles.', gesture: 'glisse',
+    pal: { bg: '#12325f', ink: '#ffffff', accent: '#ff5d52', on: '#2a0400', land: '#ffffff', sea: '#0c2447', high: '#bfe6ff' }, load: () => import('./hockey.js') },
+  basket: { name: 'Panier volant', family: 'Arcade', rule: 'Tape pour rebondir jusqu’au panier.', gesture: 'tape', direct: true,
+    pal: { bg: '#ffd9a8', ink: '#3b1a10', accent: '#5a2bc4', on: '#ffffff', land: '#ff8636', sea: '#f2b777', high: '#ffffff' }, load: () => import('./basket.js') },
+  grandprix: { name: 'Grand Prix', family: 'Arcade', rule: 'Appuie pour freiner, juste avant le virage.', gesture: 'tape', direct: true,
+    pal: { bg: '#d8f0c8', ink: '#1d2b1a', accent: '#c4152b', on: '#ffffff', land: '#7cc36a', sea: '#a9d894', high: '#ffffff' }, load: () => import('./grandprix.js') },
   // Pub : ceux qu'on voit dans les pubs, mais pour vrai
   essaim: { name: 'Essaim', family: 'Pub', rule: 'Glisse, fais grossir l’essaim, évite les scies.', gesture: 'glisse',
     pal: { ui: '#087376', bg: '#0fa3a3', ink: '#ffffff', accent: '#ffd23f', on: '#3a2500', land: '#ffd23f', sea: '#0b7285', high: '#fff3c4' }, load: () => import('./essaim.js') },
