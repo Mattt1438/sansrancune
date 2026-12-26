@@ -1,12 +1,14 @@
-import { W, H, STEP, TAU, clamp, lerp, nf, rng, light, dark, fbm, Snd, Fx, vib } from './core.js';
+import { W, H, STEP, TAU, clamp, lerp, nf, rng, light, dark, fbm, label, Snd, Fx, vib } from './core.js';
 import { GAMES, SEASONS, gameOf, seasonOf, enEssai, seedOf, dayNum, numDay } from './games/index.js';
+import { GRIMACES } from './grimaces.js';
+import { grimace, entarte, combi, VOL } from './narguer.js';
 import { load, save, record, ever, place, today, clock } from './store.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const S = load(); Snd.muted = S.muted;
 const persist = () => save(S);
-const VERSION = '14';
+const VERSION = '15';
 const TAB = Math.random();               // distingue les onglets ouverts en même temps
 let day = today(), game = GAMES[gameOf(day)], boardDay = day, records = false;
 const val = (n, g = game) => nf(n) + (g.unit ? ' ' + g.unit : '');   // espace insécable
@@ -30,14 +32,15 @@ let pulled = false;
 async function push() {
   const all = Object.entries(S.days).filter(([, r]) => !r.sent);
   for (let i = 0; i < all.length; i += 50) {
-    const todo = all.slice(i, i + 50), { kept } = await api('POST', '/scores', { scores: todo.map(([d, { sent, ...r }]) => ({ day: +d, ...r })) }).catch(e => { if (e.status === 400) return { kept: [] }; throw e; });
+    const todo = all.slice(i, i + 50), { kept, tarte } = await api('POST', '/scores', { scores: todo.map(([d, { sent, ...r }]) => ({ day: +d, ...r })) }).catch(e => { if (e.status === 400) return { kept: [] }; throw e; });
     for (const [d, r] of todo) if (kept.includes(+d) && S.days[d]?.tries === r.tries) S.days[d].sent = true;   // une partie finie entre-temps repartira
+    if (tarte) proie = tarte;
     persist();
   }
 }
 // Le serveur fait foi : il connaît les parties jouées sur un autre appareil, ou avant que ce navigateur soit vidé.
 async function pull() {
-  const { name, days } = await api('GET', '/me'); S.name = S.sentName = name;
+  const { name, days, grimace: g } = await api('GET', '/me'); S.name = S.sentName = name; S.grimace = g;
   for (const { day: d, ...r } of days) {
     const l = S.days[d]; if (l && l.game !== r.game) continue;
     S.days[d] = !l || l.sent ? { ...r, sent: true } : { game: r.game, first: r.first, best: Math.max(r.best, l.best), tries: Math.max(r.tries, l.tries), time: Math.max(r.time, l.time), sent: false };
@@ -84,7 +87,52 @@ function drawPlanet(t) {
   if (back) moon();
   c.save(); c.beginPath(); c.arc(0, 0, 272, 0, TAU); c.clip(); c.drawImage(off, -274, -274, 548, 548); c.restore();
   if (!back) moon();
+  if (meneur) {                            // le meneur du jour nargue tout le monde, debout sur la planète
+    const z = clamp(190 / ($('planet').clientHeight || 190), 1, 2.3); c.save(); c.translate(0, -190 + (z - 1) * 120); c.scale(3.4 * z, 3.4 * z);   // petite planète : il grossit, sans son nom c.fillStyle = 'rgba(20,10,46,.3)'; c.beginPath(); c.ellipse(1, 25, 17, 4, 0, 0, TAU); c.fill();
+    grimace(c, meneur.me ? S.grimace : meneur.grimace, t, combi(meneur.name)); c.restore(); if (z < 1.4) label(c, meneur.me ? 'Toi' : meneur.name, 0, -72, 42);
+  }
   c.restore();
+}
+
+/* ---------- Narguer : le meneur montre sa grimace. Qui le détrône lui lance une tarte. ---------- */
+let meneur = null, proie = null;         // proie : { day, name, grimace }, le meneur que je viens de détrôner, pas encore entarté
+const seul = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Une petite scène animée tant qu'elle est affichée. `u()` : secondes depuis le lancer de la tarte, négatif sinon.
+function scene(name, id, { u = () => -1, large = 1.8 } = {}) {
+  const v = el('canvas', { className: 'pepin', width: 330 * large, height: 330 }), c = v.getContext('2d'), k = 330 / 62, suit = combi(name); v.setAttribute('aria-hidden', 'true');
+  const draw = n => {
+    const t = seul ? 0.9 : n / 1000, q = u(); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, v.width, v.height); c.setTransform(k, 0, 0, k, v.width / 2, 35 * k);
+    c.fillStyle = 'rgba(20,10,46,.28)'; c.beginPath(); c.ellipse(1, 23.5, 17, 3.2, 0, 0, TAU); c.fill(); if (q < 0) grimace(c, id(), t, suit); else entarte(c, id(), t, seul ? 3 : q, suit);
+  };
+  draw(performance.now()); requestAnimationFrame(function f(n) { if (!v.isConnected) return; draw(n); requestAnimationFrame(f); }); return v;
+}
+const moi = () => S.grimace || 'langue';
+function splash() { Snd.noise(0.3, { v: 0.22, f: 900, to: 300 }); Snd.thud(0.3); vib([20, 30, 40]); }
+// La proie se touche pour recevoir la tarte ; puis `fini` met ma grimace à sa place.
+function lancer(p, fini) {
+  let t0 = 0; const say = el('p', { className: 'place', role: 'status', textContent: `Tu détrônes ${p.name}. Touche sa grimace !` });
+  const b = el('button', { type: 'button', className: 'cible', ariaLabel: `Entarter ${p.name}`, onclick: () => {
+    if (t0) return; t0 = performance.now(); if (proie === p) proie = null; Snd.ensure(); Snd.noise(0.25, { v: 0.06, f: 500, to: 1600 });
+    setTimeout(() => { splash(); say.textContent = `Sans rancune, ${p.name} !`; }, seul ? 0 : VOL * 1000); setTimeout(() => { if (b.isConnected) fini(); }, 3600);
+  } }, scene(p.name, () => p.grimace, { u: () => t0 ? (performance.now() - t0) / 1000 : -1 }));
+  return [b, say];
+}
+// Le détrôné découvre sa tarte à l'ouverture de l'app : une seule, et le serveur l'oublie.
+function entarteMoi(name) {
+  const t0 = performance.now() + 700; if (!seul) setTimeout(() => { if (dlg.open) splash(); }, 700 + VOL * 1000);
+  sheet(scene(S.name, moi, { u: () => (performance.now() - t0) / 1000 }), el('h2', { textContent: `${name} t’a lancé une tarte` }), el('p', { textContent: 'Ta première place vient de partir avec la crème.' }),
+    el('div', { className: 'stack' }, btn('Me venger', () => start()), btn('Sans rancune', close, 'link')));
+  api('DELETE', '/tarte').catch(() => {});
+}
+function detrone(p) { sheet(el('h2', { textContent: 'Tu prends la tête' }), ...lancer(p, () => { close(); home(); }), btn('Fermer', close, 'link')); }
+// Choisir sa grimace : enregistrée tout de suite, montrée aux autres quand on mène.
+function choisir(back) {
+  const err = el('p', { className: 'err', role: 'alert' }), list = el('div', { id: 'moues' }, ...Object.entries(GRIMACES).map(([id, [nom]]) => {
+    const b = el('button', { type: 'button', onclick: async () => {
+      const old = S.grimace; err.textContent = ''; mark(id); try { await api('PUT', '/grimace', { grimace: id }); S.grimace = id; persist(); } catch (x) { mark(old || 'langue'); err.textContent = x.status ? x.message : 'Pas de réseau. Réessaie dans un instant.'; }
+    } }, scene(S.name, () => id, { large: 1.2 }), nom); b.dataset.id = id; return b;
+  })), mark = id => { for (const b of list.children) b.setAttribute('aria-pressed', b.dataset.id === id); };
+  mark(moi()); sheet(el('h2', { textContent: 'Ta grimace' }), el('p', { textContent: 'Tout le monde la voit quand tu mènes. Qui te bat lui lance une tarte.' }), list, err, btn('C’est bon', back));
 }
 
 /* ---------- Couronne : le plus de victoires de la saison d'avant. La règle est au serveur (/board/<jour>). ---------- */
@@ -115,7 +163,7 @@ function paint(g) {
 }
 function statsOf(r) { return [['1er score', val(r.first, GAMES[r.game])], ['Meilleur', val(r.best, GAMES[r.game])], ['Essais', nf(r.tries)], ['Temps', clock(r.time)]].map(([k, v]) => el('div', {}, el('dt', { textContent: k }), el('dd', { textContent: v }))); }
 function home() {
-  if (today() !== day) { day = today(); game = GAMES[gameOf(day)]; boardDay = day; }
+  if (today() !== day) { day = today(); game = GAMES[gameOf(day)]; boardDay = day; meneur = null; }
   paint(game); buildPlanet();
   const s = seasonOf(day), bar = $('season').lastElementChild; $('season').firstElementChild.textContent = `${s.no ? 'Saison ' + s.no : 'Rodage'} : ${s.left > 1 ? s.left + ' jeux à venir' : s.left ? 'plus qu’un jeu à venir' : 'dernier jeu'}`; bar.max = s.total; bar.value = s.total - s.left;
   $('date').textContent = dateOf(day); $('title').textContent = game.name; $('rule').textContent = game.rule;
@@ -144,11 +192,11 @@ async function board() {
   show(me ? [me] : [], me || !S.name ? '' : 'Chargement…');
   if (!S.name) return;
   try {
-    await sync(); let { rows, votes, wins, crown: rois = [], race: course = [] } = await api('GET', `/board/${records ? 'records/' + gid : boardDay}`), msg = ''; if (id !== boardReq) return;
+    await sync(); let { rows, votes, wins, crown: rois = [], race: course = [], tarte } = await api('GET', `/board/${records ? 'records/' + gid : boardDay}`), msg = ''; if (id !== boardReq) return;
     badge(votes); if (now) { kings = rois.map(w => w.name); victories(wins || []); race(course); crowning(rois); }
     if (me && !S.days[boardDay]?.sent && !records) { if (!rows.some(r => r.me)) rows = [me, ...rows].sort((a, b) => b.best - a.best); msg = 'Ton score n’est pas encore parti. Vérifie la date de ton téléphone.'; }
     else if (!rows.length) msg = n || records ? 'Personne n’a joué ce jour-là.' : 'Personne n’a encore joué. À toi l’honneur.';
-    show(rows, msg); if (now) $('teaser').textContent = teaser(rows);
+    show(rows, msg); if (now) { $('teaser').textContent = teaser(rows); meneur = rows.length > 1 ? rows[0] : null; const libre = !run && !dlg.open && !ranks.open; if (tarte && libre) entarteMoi(tarte.name); else if (proie && libre) { const p = proie; proie = null; if (p.day === day) detrone(p); } }
   } catch (e) { if (id === boardReq) show(me ? [me] : [], navigator.onLine && e.status ? e.message : 'Hors ligne. Ton score partira au retour du réseau.'); }
 }
 // Le gagnant d'hier, puis les trois premiers au total, et toi.
@@ -164,9 +212,9 @@ function teaser(rows) {
   if (i < 0) return `${rows[0].name} mène : ${val(rows[0].best)}`;
   return rows.length === 1 ? 'Aucun rival pour l’instant' : i ? `Tu es ${i + 1}e sur ${rows.length}` : `Tu mènes, sur ${rows.length} joueurs`;
 }
-function rowOf(r, i) {
-  const g = GAMES[r.game] || game;
-  return el('li', { className: r.me ? 'me' : '' }, el('span', { className: 'rk', textContent: i + 1 }), el('span', { className: 'nm' }, ...named(r.name)), el('span', { className: 'bs', textContent: val(r.best, g) }),
+function rowOf(r, i, l) {
+  const g = GAMES[r.game] || game, roi = !i && l.length > 1 && !records;
+  return el('li', { className: r.me ? 'me' : '' }, el('span', { className: 'rk' }, roi ? scene(r.name, () => r.me ? moi() : r.grimace, { large: 1 }) : i + 1), el('span', { className: 'nm' }, ...named(r.name)), el('span', { className: 'bs', textContent: val(r.best, g) }),
     el('span', { className: 'dt', textContent: `${r.day ? 'Le ' + shortOf(r.day) : '1er essai ' + val(r.first, g)}, ${r.tries} essai${r.tries > 1 ? 's' : ''}, ${clock(r.time)}` }));
 }
 
@@ -225,6 +273,7 @@ function welcome() {
 /* ---------- Quoi de neuf : montré une fois à chaque joueur après une mise à jour ---------- */
 // Une ligne par nouveauté, la plus récente en haut : [VERSION qui l'apporte, titre, explication]. Qui a sauté des versions voit tout ce qu'il a manqué.
 const NEWS = [
+  [15, 'Grimaces et tartes', 'Quand tu mènes, ta grimace nargue tout le monde. Si on te bat, elle reçoit une tarte à la crème. Choisis la tienne dans le classement.'],
   [14, 'Cinq jeux à essayer', 'Pêche aux comètes, Pile la moitié, Où est Pépin ?, La fanfare et Chemin de lune sont dans « S’entraîner », hors classement. Joue, puis donne ton avis.'],
   [13, 'Trois jeux à essayer', 'Gardien givré (hockey), Panier volant (basket) et Grand Prix (course) sont dans « S’entraîner », hors classement. Joue, puis donne ton avis.'],
   [11, 'Deux jeux à essayer', 'Chamboule-tout et Slalom géant sont dans « S’entraîner », hors classement. Joue, puis donne ton avis.'],
@@ -351,13 +400,18 @@ let asked = 0;   // une idée n'est proposée qu'une fois par ouverture de l'app
 async function rivals(r, spot, back) {
   try { await sync(); const { rows, votes, idea } = await api('GET', `/board/${r.day}`); badge(votes); r.rows = rows; if (idea && idea.id > asked) { r.idea = idea; asked = idea.id; } } catch (e) { return; }   // hors ligne : on s'en passe
   if (!spot.isConnected) return;
-  spot.replaceChildren(...standing(r, back)); if (r.idea) hush();   // petit écran : le vote peut arriver sous un doigt qui visait « Rejouer »
+  spot.replaceChildren(...standing(r, back, spot)); if (r.idea || r.proie) hush();   // petit écran : le vote peut arriver sous un doigt qui visait « Rejouer »
 }
-function standing(r, back) {
+function standing(r, back, spot) {
   if (!r.rows) return [];
+  if (proie && proie.day === r.day && S.days[r.day].sent) { r.proie = proie; proie = null; }
+  if (r.proie) { const q = r.proie; return lancer(q, () => { r.proie = null; if (dlg.contains(spot)) spot.replaceChildren(...standing(r, back, spot)); }); }
   const p = place(r.rows, S.days[r.day].best), i = r.idea, n = p && val(p.gap, r.g);
   const line = el('p', { className: 'place', textContent: !p ? 'Personne d’autre n’a encore joué aujourd’hui.' : p.rank > 1 ? `Tu es ${p.rank}e sur ${p.of}. ${p.next} est devant de ${n}.` : p.gap ? `Tu mènes, avec ${n} d’avance sur ${p.next}.` : `À égalité avec ${p.next}. Fais mieux pour passer devant.` });
-  if (!i) return [line];
+  const roi = r.rows.length > 1 && r.rows[0], mienne = roi?.me && el('button', { type: 'button', className: 'cible', ariaLabel: 'Changer de grimace', onclick: () => choisir(back) }, scene(roi.name, moi), el('small', { textContent: 'Changer de grimace' }));
+  if (p?.rank > 2) line.prepend(`${roi.name} mène. `);
+  const tete = mienne || (roi ? scene(roi.name, () => roi.grimace) : null), haut = tete ? [tete, line] : [line];
+  if (!i) return haut;   // avec une idée à voter, un petit écran n'a pas la place pour la grimace
   const vote = yes => el('button', { type: 'button', textContent: yes ? 'Pour' : 'Contre', onclick: async () => {
     for (const b of seg.children) b.disabled = true;
     try { await api('PUT', `/ideas/${i.id}/vote`, { yes }); r.idea = null; box.replaceChildren(el('p', { className: 'by', textContent: 'C’est voté, merci.' })); }
@@ -365,7 +419,7 @@ function standing(r, back) {
   } });
   const seg = el('div', { className: 'seg' }, vote(true), vote(false));
   const box = el('div', { className: 'ask' }, el('p', { className: 'by', textContent: `${i.name} propose` }), el('button', { type: 'button', className: 'txt', textContent: i.text, onclick: () => { r.idea = null; ideas(r.g, back); } }), seg);
-  return [line, box];
+  return [...innerHeight < 700 ? [line] : haut, box];
 }
 const hush = () => { dlg.classList.add('wait'); clearTimeout(hush.t); hush.t = setTimeout(() => dlg.classList.remove('wait'), 550); };
 function result(r, out) {
@@ -373,7 +427,7 @@ function result(r, out) {
   const old = out.lab ? null : ever(S, r.g.id, r.day);
   const title = out.lab ? 'Entraînement' : out.absolute ? 'Record absolu' : out.first ? 'Premier score' : out.record ? 'Record du jour' : r.score === d.best ? 'Égalité' : 'Pas cette fois';
   const line = out.lab ? 'Hors classement.' : out.absolute ? 'Ton meilleur score de tous les temps à ce jeu.' : out.first ? (old ? `Il est gravé. Ton record absolu : ${val(old.best, r.g)}.` : 'Il est gravé. Maintenant, fais mieux.') : out.record ? `${val(r.score - out.prev, r.g)} de mieux qu’avant.` : `Ton record : ${val(d.best, r.g)}.`;
-  const back = () => result(r, out), spot = out.lab ? null : el('div', {}, ...standing(r, back));
+  const back = () => result(r, out), spot = out.lab ? null : el('div'); spot?.append(...standing(r, back, spot));
   sheet(el('h2', { textContent: title }), big, el('p', { textContent: line }), ...spot ? [spot] : [],
     el('div', { className: 'stack' }, btn('Rejouer', () => start(r.g, r.day, r.lab)), el('div', { className: 'pair' }, btn(r.lab ? 'Autre jeu' : 'Accueil', quit, 'soft'), r.lab ? null : btn('Défier', () => {
       share(`${r.g.name} : ${val(d.best, r.g)} en ${d.tries} essai${d.tries > 1 ? 's' : ''}. Sans rancune.`, link());
@@ -509,6 +563,7 @@ $('ranksClose').onclick = () => ranks.close();
 $('invite').onclick = () => share('Un nouveau mini-jeu chaque jour, le même pour tout le monde. Viens te mesurer à moi.', link());
 $('notif').onclick = toggleBell; showBell();
 $('rename').onclick = () => { ranks.close(); welcome(); };
+$('moue').onclick = () => { ranks.close(); S.name ? choisir(() => { close(); home(); }) : welcome(); };
 ranks.addEventListener('click', e => { if (e.target === ranks) ranks.close(); });
 ranks.addEventListener('close', () => { boardDay = day; records = false; board(); retour(); });
 $('modeDay').onclick = () => { records = false; board(); };

@@ -1,8 +1,8 @@
 // Les personnages, partagés par tous les jeux. Centrés sur (0,0) : translate/rotate/scale avant d'appeler.
 import { TAU, dark, light } from './core.js';
 const INK = '#1b1035';
-const dot = (c, x, y, r, col) => { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); };
-const limb = (c, x0, y0, x1, y1, x2, y2, w, col) => { c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'round'; c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo(x1, y1, x2, y2); c.stroke(); };
+export const dot = (c, x, y, r, col) => { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); };
+export const limb = (c, x0, y0, x1, y1, x2, y2, w, col) => { c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'round'; c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo(x1, y1, x2, y2); c.stroke(); };
 
 // Pépin : astronaute rondouillard, environ 40 px de haut. mood : ok | peur | ko | joie. flap : 0..1 (bras levés), t : secondes.
 export function pepin(c, { mood = 'ok', flap = 0, t = 0, suit = '#ff7a1a' } = {}) {

@@ -132,7 +132,8 @@ test('couronne : le plus de victoires de la saison d’avant, partagée à égal
 
 const API = process.env.API;
 test('API', { skip: !API }, async t => {
-  const call = async (tok, method, path, body) => { const r = await fetch(API + '/api' + path, { method, headers: { authorization: 'Bearer ' + tok }, body: body && JSON.stringify(body) }); return { status: r.status, ...(await r.json()) }; };
+  // Une adresse par joueur, comme en vrai : la limite est de 90 demandes par minute et par adresse. En ligne, Cloudflare impose la vraie.
+  const call = async (tok, method, path, body) => { const r = await fetch(API + '/api' + path, { method, headers: { authorization: 'Bearer ' + tok, 'cf-connecting-ip': tok }, body: body && JSON.stringify(body) }); return { status: r.status, ...(await r.json()) }; };
   const tok = () => [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, '0')).join('');
   const [a, b, x] = [tok(), tok(), tok()], day = today(), g = { day, game: 'essaim' }, u = tok().slice(0, 6), Ana = 'Ana ' + u, Bob = 'Bob ' + u;
   assert.equal((await call('nul', 'GET', '/crews/ABCDEF/20261221')).status, 401);
@@ -214,4 +215,13 @@ test('API', { skip: !API }, async t => {
   assert.equal((await call(a2, 'PUT', '/me', { name: Ana })).status, 200);
   await call(b, 'DELETE', `/crews/${c.code}/me`);
   assert.equal((await call(a, 'GET', `/crews/${c.code}/${day}`)).rows.length, 1);
+  // Narguer : qui prend la tête entarte l'ancien meneur, une seule fois, et sa grimace se voit au classement
+  const [m1, m2] = [tok(), tok()], haut = Math.max(0, ...(await call(a, 'GET', `/board/${day}`)).rows.map(r => r.best)), joue = (t, n) => call(t, 'POST', '/scores', { scores: [{ ...g, first: haut + n, best: haut + n, tries: 1, time: 5 }] }), tarte = async t => (await call(t, 'GET', `/board/${day}`)).tarte;
+  await call(m1, 'PUT', '/me', { name: 'Moi ' + u }); await call(m2, 'PUT', '/me', { name: 'Lui ' + u });
+  assert.equal((await call(m1, 'PUT', '/grimace', { grimace: 'boxeur' })).ok, true); for (const bad of ['zut', 'toString', 3, null]) assert.equal((await call(m1, 'PUT', '/grimace', { grimace: bad })).status, 400);
+  await joue(m1, 1); assert.equal((await call(m1, 'GET', `/board/${day}`)).rows[0].grimace, 'boxeur'); assert.equal((await call(m1, 'GET', '/me')).grimace, 'boxeur');
+  assert.deepEqual((await joue(m2, 2)).tarte, { day, name: 'Moi ' + u, grimace: 'boxeur' }); assert.equal((await joue(m2, 3)).tarte, null);   // déjà en tête : pas de deuxième tarte
+  assert.deepEqual(await tarte(m1), { name: 'Lui ' + u }); assert.equal(await tarte(m2), null);
+  await call(m1, 'DELETE', '/tarte'); assert.equal(await tarte(m1), null);
+  await joue(m1, 4); assert.ok(await tarte(m2)); await joue(m2, 5); assert.equal(await tarte(m2), null);   // vengé avant de l'avoir vue : elle disparaît
 });

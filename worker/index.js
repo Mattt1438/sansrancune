@@ -1,4 +1,5 @@
 // API de Sans rancune. Les fichiers du jeu sont servis directement par Cloudflare ; seul /api/* passe ici.
+import { GRIMACES } from '../public/grimaces.js';
 import { dayNum as jour, numDay, seasonOf } from '../public/saisons.js';
 import { allowed, beaten, publicKey, raw, remind, send } from './push.js';
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // sans I, O, 0, 1 : un code se dicte sans erreur
@@ -43,7 +44,7 @@ async function route(req, env, path, ctx) {
         q('DELETE FROM scores WHERE player = ?', me), q('UPDATE feedback SET player = ? WHERE player = ?', twin.id, me),
         q('UPDATE ideas SET player = ? WHERE player = ?', twin.id, me), q('UPDATE comments SET player = ? WHERE player = ?', twin.id, me), q('UPDATE OR IGNORE votes SET player = ? WHERE player = ?', twin.id, me), q('DELETE FROM votes WHERE player = ?', me),
         q('UPDATE devices SET player = ? WHERE player = ?', twin.id, me), q('UPDATE subs SET player = ? WHERE player = ?', twin.id, me),
-        q('DELETE FROM players WHERE id = ?', me), q('INSERT OR REPLACE INTO devices (id, player) VALUES (?, ?)', device, twin.id)]);
+        q('UPDATE tartes SET victim = ? WHERE victim = ?', twin.id, me), q('UPDATE tartes SET player = ? WHERE player = ?', twin.id, me), q('DELETE FROM tartes WHERE victim = player'), q('DELETE FROM players WHERE id = ?', me), q('INSERT OR REPLACE INTO devices (id, player) VALUES (?, ?)', device, twin.id)]);
       return { name: twin.name };
     }
     await q('INSERT INTO players (id, name) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name', me, name).run();
@@ -61,9 +62,16 @@ async function route(req, env, path, ctx) {
     await q('INSERT INTO feedback (player, kind, game, rating, text, context) VALUES (?, ?, ?, ?, ?, ?)', me, kind, game, kind === 'jeu' ? rating : null, msg, context).run();
     return { ok: true };
   }
-  const player = await q('SELECT name FROM players WHERE id = ?', me).first();
+  const player = await q('SELECT name, grimace FROM players WHERE id = ?', me).first();
   if (!player) throw new Refus(401, 'Joueur inconnu.');
-  if (key === 'GET /me') return { name: player.name, days: (await q('SELECT day, game, first, best, tries, time FROM scores WHERE player = ?', me).all()).results };
+  if (key === 'GET /me') return { ...player, days: (await q('SELECT day, game, first, best, tries, time FROM scores WHERE player = ?', me).all()).results };
+
+  // Narguer : la grimace du meneur, et la tarte reçue, marquée une fois vue.
+  if (key === 'PUT /grimace') {
+    const { grimace } = await body(req); if (typeof grimace !== 'string' || !Object.hasOwn(GRIMACES, grimace)) throw new Refus(400, 'Grimace inconnue.');
+    await q('UPDATE players SET grimace = ? WHERE id = ?', grimace, me).run(); return { ok: true };
+  }
+  if (key === 'DELETE /tarte') { await q('UPDATE tartes SET seen = 1 WHERE victim = ? AND seen = 0', me).run(); return { ok: true }; }
 
   // Notifications. PUT sert aussi à rattacher un navigateur déjà abonné au joueur actuel.
   if (key === 'GET /push') return { key: publicKey(env) };
@@ -99,15 +107,20 @@ async function route(req, env, path, ctx) {
     if (!rows.length) throw refus;
     const last = list.filter(b => kept.includes(b.day)).reduce((a, b) => b.day > a.day ? b : a);   // seul le jour en cours peut doubler quelqu'un
     const old = (await q('SELECT best FROM scores WHERE day = ? AND player = ?', last.day, me).first())?.best ?? -1;
-    await env.DB.batch(rows);
-    if (last.best > old && env.VAPID) ctx.waitUntil(beaten(env, me, player.name, { ...last, old }).catch(e => console.error(e)));
-    return { kept };
+    // Le meneur avant et après, dans la même transaction. Même ordre que la vue `victoires`.
+    const tete = q('SELECT s.player, p.name, p.grimace FROM scores s JOIN players p ON p.id = s.player WHERE s.day = ? ORDER BY s.best DESC, s.first DESC, s.tries, s.time, s.player LIMIT 1', last.day);
+    const res = await env.DB.batch([tete, ...rows, tete]), avant = res[0].results[0], pris = res.at(-1).results[0]?.player === me && avant?.player !== me;
+    const proie = pris && avant && dayNum(last.day) > now - 2 ? avant : null;   // une vieille journée envoyée en retard n'entarte personne
+    if (pris) await q('UPDATE tartes SET seen = 1 WHERE victim = ? AND day = ?', me, last.day).run();   // déjà vengé
+    if (proie) await q('INSERT INTO tartes (victim, day, player) VALUES (?, ?, ?)', proie.player, last.day, me).run();
+    if (last.best > old && env.VAPID) ctx.waitUntil(beaten(env, me, player, { ...last, old, proie: proie?.player }).catch(e => console.error(e)));
+    return { kept, tarte: proie && { day: last.day, name: proie.name, grimace: proie.grimace } };
   }
   // Classement commun à tous les joueurs. ponytail: 100 premiers seulement, ajouter la ligne du joueur s'il est au-delà.
   if ((m = /^GET \/board\/(\d{8}|records\/[a-z]{2,20})$/.exec(key))) {
     const { results } = m[1].startsWith('records/') ? await q(`SELECT p.name, s.game, max(s.best) AS best, s.day, sum(s.tries) AS tries, sum(s.time) AS time, s.player = ?1 AS me
       FROM scores s JOIN players p ON p.id = s.player WHERE s.game = ?2 GROUP BY s.player ORDER BY best DESC, s.day LIMIT 100`, me, m[1].slice(8)).all()
-      : await q(`SELECT p.name, s.game, s.first, s.best, s.tries, s.time, s.player = ?1 AS me FROM scores s JOIN players p ON p.id = s.player
+      : await q(`SELECT p.name, p.grimace, s.game, s.first, s.best, s.tries, s.time, s.player = ?1 AS me FROM scores s JOIN players p ON p.id = s.player
       WHERE s.day = ?2 ORDER BY s.best DESC, s.first DESC, s.tries, s.time LIMIT 100`, me, +m[1]).all();
     // `votes` : idées qui attendent le vote du joueur (pastille de l'accueil). `idea` : la plus ancienne, proposée en fin de partie.
     const { n = 0, ...idea } = await q('SELECT i.id, de AS name, texte AS text, count(*) OVER () AS n FROM idees i WHERE statut = ?1 AND player <> ?2 AND NOT EXISTS (SELECT 1 FROM votes WHERE idea = i.id AND player = ?2) ORDER BY i.id LIMIT 1', 'vote', me).first() || {};
@@ -118,8 +131,9 @@ async function route(req, env, path, ctx) {
     // Couronne : le plus de victoires pendant la saison d'avant, partagée en cas d'égalité. `race` : la course de la saison en cours.
     const day = +m[1], s = seasonOf(day), old = s.no > 1 ? seasonOf(numDay(jour(s.from) - 1)) : { from: 0, to: 0 }, tally = (from, to, rang) => q(`SELECT p.name, w.n, w.player = ?1 AS me FROM (SELECT player, count(*) AS n, rank() OVER (ORDER BY count(*) DESC) AS rang FROM victoires WHERE day BETWEEN ?2 AND ?3 GROUP BY player) w
       JOIN players p ON p.id = w.player WHERE w.rang <= ?4 ORDER BY w.n DESC, p.name LIMIT 100`, me, from, to, rang);
+    const tarte = await q('SELECT p.name FROM tartes t JOIN players p ON p.id = t.player WHERE t.victim = ? AND t.day = ? AND t.seen = 0 ORDER BY t.id DESC LIMIT 1', me, day).first();
     const [crown, race] = (await env.DB.batch([tally(old.from, old.to, 1), tally(s.from, day - 1, 100)])).map(r => r.results.map(w => ({ ...w, me: !!w.me })));
-    return { rows: results.map(r => ({ ...r, me: !!r.me })), votes: n, idea: n ? idea : null, wins: wins.map(w => ({ ...w, me: !!w.me })), crown, race };
+    return { rows: results.map(r => ({ ...r, me: !!r.me })), votes: n, idea: n ? idea : null, wins: wins.map(w => ({ ...w, me: !!w.me })), crown, race, tarte };
   }
   // Boîte à idées. La règle du vote est dans la vue `idees`. ponytail: 50 idées au plus, paginer au-delà.
   if (key === 'GET /ideas') {
