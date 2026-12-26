@@ -1,12 +1,12 @@
 import { W, H, STEP, TAU, clamp, lerp, nf, rng, light, dark, fbm, Snd, Fx, vib } from './core.js';
-import { GAMES, SEASONS, gameOf, seedOf, dayNum, numDay } from './games/index.js';
+import { GAMES, SEASONS, gameOf, seasonOf, enEssai, seedOf, dayNum, numDay } from './games/index.js';
 import { load, save, record, ever, place, today, clock } from './store.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const S = load(); Snd.muted = S.muted;
 const persist = () => save(S);
-const VERSION = '10';
+const VERSION = '11';
 const TAB = Math.random();               // distingue les onglets ouverts en même temps
 let day = today(), game = GAMES[gameOf(day)], boardDay = day, records = false;
 const val = (n, g = game) => nf(n) + (g.unit ? ' ' + g.unit : '');   // espace insécable
@@ -100,6 +100,7 @@ function statsOf(r) { return [['1er score', val(r.first, GAMES[r.game])], ['Meil
 function home() {
   if (today() !== day) { day = today(); game = GAMES[gameOf(day)]; boardDay = day; }
   paint(game); buildPlanet();
+  const s = seasonOf(day), bar = $('season').lastElementChild; $('season').firstElementChild.textContent = `Saison ${s.no} : ${s.left > 1 ? s.left + ' jeux à venir' : s.left ? 'plus qu’un jeu à venir' : 'dernier jeu'}`; bar.max = s.total; bar.value = s.total - s.left;
   $('date').textContent = dateOf(day); $('title').textContent = game.name; $('rule').textContent = game.rule;
   stats();
   $('sound').innerHTML = `<svg width="22" height="20" viewBox="0 0 20 18" aria-hidden="true"><path d="M2.5 6.5h3l4-3.5v12l-4-3.5h-3z" fill="currentColor"/><path d="${S.muted ? 'M13 6.5l5 5m0-5l-5 5' : 'M12.5 6a4.2 4.2 0 0 1 0 6M15 3.5a7.6 7.6 0 0 1 0 11'}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
@@ -196,6 +197,8 @@ function welcome() {
 /* ---------- Quoi de neuf : montré une fois à chaque joueur après une mise à jour ---------- */
 // Une ligne par nouveauté, la plus récente en haut : [VERSION qui l'apporte, titre, explication]. Qui a sauté des versions voit tout ce qu'il a manqué.
 const NEWS = [
+  [11, 'Deux jeux à essayer', 'Chamboule-tout et Slalom géant sont dans « S’entraîner », hors classement. Joue, puis donne ton avis.'],
+  [11, 'La saison en cours', 'Une saison, c’est un tour de tous les jeux. L’accueil montre combien il en reste.'],
   [10, 'Les victoires', 'Le meilleur score de la journée donne une victoire. L’accueil montre qui a gagné hier et le total de chacun. Touche la ligne pour voir le classement d’hier.'],
   [9, 'Ta place en fin de partie', 'Après chaque partie, tu vois ton rang et ce qu’il te manque pour passer devant. S’il y a une idée à voter, elle est là aussi.'],
   [8, 'La boîte à idées', 'Propose un jeu ou un changement. Les autres ont 3 jours pour voter et commenter. Touche la bulle en haut de l’accueil.'],
@@ -456,8 +459,8 @@ if (canPush) subOf().then(pm => pm.getSubscription()).then(s => { bell = !!s && 
 
 /* ---------- Entraînement : tous les jeux, hors classement. L'adresse #labo l'ouvre directement. ---------- */
 function training() {
-  const list = Object.values(GAMES).filter(g => g.load).map(g => {
-    const b = el('button', { onclick: () => { run = null; start(g, day, true); } }, el('b', { textContent: g.name }), g.rule);
+  const list = Object.values(GAMES).filter(g => g.load).sort((a, b) => enEssai(b.id) - enEssai(a.id)).map(g => {   // les jeux à l'essai d'abord
+    const b = el('button', { onclick: () => { run = null; start(g, day, true); } }, enEssai(g.id) ? el('small', { textContent: 'À l’essai' }) : '', el('b', { textContent: g.name }), g.rule);
     b.style.cssText = `background:${g.pal.ui || g.pal.bg};color:${g.pal.ink}`; return b;
   });
   sheet(el('h2', { textContent: 'Entraînement' }), el('p', { textContent: 'Hors classement, avec une nouvelle partie à chaque fois.' }), el('div', { id: 'lab' }, ...list), btn('Fermer', () => { history.replaceState(null, '', location.pathname); close(); }, 'link'));

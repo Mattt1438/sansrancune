@@ -26,6 +26,10 @@ export const GAMES = {
     pal: { bg: '#1c2350', ink: '#ffffff', accent: '#6be8ff', on: '#06222b', land: '#ff7ab8', sea: '#121738', high: '#ffd1e6' }, load: () => import('./fronde.js') },
   alunissage: { name: 'Alunissage', family: 'Arcade', rule: 'Appuie pour freiner, pose-toi sur la cible.', gesture: 'tape', direct: true,
     pal: { bg: '#d9dcef', ink: '#262048', accent: '#e8481f', on: '#1a0500', land: '#a9afd6', sea: '#bfc4e2', high: '#ffffff' }, load: () => import('./alunissage.js') },
+  chamboule: { name: 'Chamboule-tout', family: 'Arcade', rule: 'Tape où lancer, fais tout tomber.', gesture: 'tape', direct: true, perTry: true,
+    pal: { ui: '#a81f30', bg: '#2c1a4d', ink: '#ffffff', accent: '#ffd23f', on: '#3a2500', land: '#fff3d6', sea: '#d8343f', high: '#38c6b4' }, load: () => import('./chamboule.js') },
+  slalom: { name: 'Slalom géant', family: 'Arcade', unit: 'm', rule: 'Tape pour tourner, frôle les piquets.', gesture: 'tape', direct: true,
+    pal: { bg: '#efe8ff', ink: '#2a1660', accent: '#d11a3c', on: '#ffffff', land: '#ffffff', sea: '#c9b8f2', high: '#ff8a9c' }, load: () => import('./slalom.js') },
   // Pub : ceux qu'on voit dans les pubs, mais pour vrai
   essaim: { name: 'Essaim', family: 'Pub', rule: 'Glisse, fais grossir l’essaim, évite les scies.', gesture: 'glisse',
     pal: { ui: '#087376', bg: '#0fa3a3', ink: '#ffffff', accent: '#ffd23f', on: '#3a2500', land: '#ffd23f', sea: '#0b7285', high: '#fff3c4' }, load: () => import('./essaim.js') },
@@ -93,4 +97,16 @@ export function gameOf(day) {
   if (c && n > 2 && o[0] === order(c - 1).at(-1)) [o[0], o[1]] = [o[1], o[0]];  // jamais deux jours de suite le même (le dernier ne bouge pas)
   return o[i % n];
 }
+// Une saison = un tour complet de la liste, chaque jeu une fois. left : jours qui restent après `day`.
+export function seasonOf(day) {
+  const d = Math.max(dayNum(day), dayNum(SEASONS[0].from)); let no = 0;
+  for (let i = 0; ; i++) {
+    const a = dayNum(SEASONS[i].from), n = SEASONS[i].games.length, z = SEASONS[i + 1] ? dayNum(SEASONS[i + 1].from) : Infinity;
+    if (d >= z) { no += Math.ceil((z - a) / n); continue; }
+    const c = Math.floor((d - a) / n), from = a + c * n, to = Math.min(from + n, z) - 1;
+    return { no: no + c + 1, from: numDay(from), to: numDay(to), total: to - from + 1, left: to - d };
+  }
+}
+// Pas encore dans une saison : à l'entraînement seulement.
+export const enEssai = id => !SEASONS.some(s => s.games.includes(id));
 export const seedOf = day => Math.imul(day, 2654435761) >>> 0;

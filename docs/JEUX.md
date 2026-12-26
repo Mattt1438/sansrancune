@@ -4,6 +4,18 @@ Un jeu par jour, le même pour tous, rejouable à volonté. On compare : 1er sco
 Références d'esprit : les jeux Flash à un geste, les jeux des pubs mobiles (mais honnêtes) et les casse-têtes de tri.
 On reprend des **genres**, jamais un jeu existant : pas de nom, de personnage, de niveau, d'image ni de musique empruntés.
 
+## Ajouter un jeu, du début à la fin
+
+1. **Le jeu** : `public/games/<id>.js`, selon le contrat plus bas. `<id>` en minuscules sans accent, définitif : les records y sont liés.
+2. **Le catalogue** : une entrée dans `GAMES` (`public/games/index.js`), avec nom, consigne, geste, palette et `load`. Ne pas toucher à `SEASONS` pour l'instant.
+3. **Le cache** : ajouter `<id>` à la liste de `public/sw.js`, sinon le jeu ne marche pas hors ligne. Un test le vérifie.
+4. **Les robots** : `test/bots/<id>.mjs` (bon), `-moyen`, `-nul`, `-as`, et `<id>-robots.mjs` qui mesure les scores sans navigateur. Régler jusqu'à respecter la barre de qualité.
+5. **Les captures** : `node test/voir.mjs <id> --at 0,3,10,25,60`, en 390x844 puis en 360x640, avec le bon robot et le débutant. Les regarder vraiment.
+6. **La version** : même numéro dans `VERSION` de `public/app.js` et de `public/sw.js`, plus une ligne en tête de `NEWS`. Puis `node --test test/base.test.mjs`.
+7. **Où le jeu se joue** :
+   - **À l'entraînement seulement** : l'étape normale pour un jeu neuf. Il n'y a rien de plus à faire. Absent de `SEASONS`, il apparaît en tête de « S'entraîner » avec l'étiquette « À l'essai », hors classement. Les règles peuvent encore changer, et les avis des joueurs disent s'il est prêt. Il peut y rester aussi longtemps qu'il le faut.
+   - **Dans une saison** : quand le propriétaire le décide. L'ajouter à une saison qui n'a pas commencé, ou en créer une, publiée au moins deux jours avant son début. Jamais dans une saison entamée. Changer une liste rebat tout son ordre : revérifier l'écart entre deux passages d'un même jeu. Ensuite, plus de changement de règles le jour où il est joué.
+
 ## Barre de qualité
 
 1. **Compris en 2 secondes.** Un seul geste. La première action réussit presque toujours.
@@ -94,11 +106,26 @@ Les robots mentent quand ils sont trop bons ou trop réguliers. En plus du débu
 
 Et pour le joueur : le premier geste montré par la main doit réussir ; une faute a un seul prix, celui qui est affiché ; ne jamais punir ce qu'il ne pouvait pas voir ; le message d'un raté s'affiche avec les conditions de ce raté.
 
+### Leçons du chamboule-tout et du slalom
+
+- **Mesurer « ne rien faire » dès le premier réglage.** Au slalom, descendre tout droit battait le bon joueur : tourner coûtait plus de vitesse que rater une porte. Comparer aussi le martèlement et un rythme fixe.
+- **La faute se paie dans la monnaie du jeu.** Au slalom, tout est vitesse : frôler en donne, rater en enlève, et l'avalanche tranche. Pas besoin de chrono ni de vies.
+- **Pardonner au bord, récompenser au centre.** Un piquet couché laisse passer sans élan. La faute franche reste rare, et viser juste rapporte quand même plus.
+- **Une menace se montre dès la première image.** L'avalanche est visible au départ, donc la pastille « 22 m » se comprend sans texte.
+- **Physique : tester le repos d'abord.** Chaque pile du chamboule-tout doit rester immobile 3 s (moins de 0,5 px) avant tout réglage des chocs.
+- **La force du choc règle la difficulté.** Trop fort, tout tombe où qu'on vise et le choix ne compte plus. Mesurer l'écart entre une cible au hasard et la meilleure.
+- **Payer l'enchaînement plus que le nombre.** La n-ième boîte du même lancer vaut plus que la précédente : réfléchir bat mitrailler.
+- **Un obstacle se mesure là où il est.** Sur la partie entière, le volet semblait inutile. Sur ses seules piles, l'ignorer coûte 25 %.
+- **Vingt parties avant de conclure.** Avec six, un coup de chance sur la dernière pile doublait le score du débutant.
+- **Taille des cibles** : au moins 40 px de large sur le terrain virtuel. La simulation peut garder son échelle et le dessin l'agrandir.
+
 ## Tester
 
 ```bash
 node test/voir.mjs <id> --at 0,3,10,25,60 --out <dossier>
 ```
+
+Si Chrome n'est pas trouvé, donner son chemin dans la variable `CHROME`. Un robot qui importe le jeu doit le faire comme `chamboule.mjs`, pour marcher dans Node et dans Chrome.
 
 Écrit des captures (à regarder vraiment) et affiche score, durée et erreurs. Le robot est `test/bots/<id>.mjs` :
 `export default (game, t, act, mem) => { ... }`, appelé 20 fois par seconde, avec `act.down/move/up(x, y)`.

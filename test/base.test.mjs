@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { GAMES, SEASONS, gameOf, dayNum, numDay } from '../public/games/index.js';
+import { GAMES, SEASONS, gameOf, seasonOf, enEssai, dayNum, numDay } from '../public/games/index.js';
 import { load, record, ever, place, clock, today } from '../public/store.js';
 
 test('calendrier : stable, équitable, sans répétition', () => {
@@ -13,6 +13,21 @@ test('calendrier : stable, équitable, sans répétition', () => {
   for (const g of s.games) assert.equal(l.filter(x => x === g).length, 40);
   for (const { games } of SEASONS) for (const g of games) assert.ok(GAMES[g]?.load && GAMES[g].pal, `${g} n'est pas jouable`);
   for (let i = 1; i < SEASONS.length; i++) assert.ok(SEASONS[i].from > SEASONS[i - 1].from);
+});
+test('saison : numéro, durée et jeux à venir', () => {
+  const s = d => { const { no, total, left } = seasonOf(d); return [no, total, left]; };
+  assert.deepEqual(s(20261221), [1, 4, 3]); assert.deepEqual(s(20261224), [1, 4, 0]); assert.deepEqual(s(20261225), [2, 26, 25]); assert.deepEqual(s(20270119), [2, 26, 0]);
+  assert.deepEqual(s(20270120), [3, 30, 29]); assert.deepEqual(s(20270218), [3, 30, 0]); assert.deepEqual(s(20270219), [4, 30, 29]); assert.equal(seasonOf(20270219).to, 20270320);
+  for (let i = 0, d = 20261221; i < 200; i++, d = numDay(dayNum(d) + 1)) { const q = seasonOf(d), l = new Set(); for (let k = dayNum(q.from); k <= dayNum(q.to); k++) l.add(gameOf(numDay(k))); assert.equal(l.size, q.total, `un jeu revient dans la saison du ${d}`); }
+});
+// Un jeu neuf tourne sans navigateur, le premier toucher joue déjà et la partie finit toute seule.
+test('jeux à l’essai : partie complète sans rien faire', async () => {
+  const { rng, STEP } = await import('../public/core.js'), muet = new Proxy({}, { get: () => () => {} });
+  for (const id of Object.keys(GAMES).filter(enEssai)) for (const seed of [1, 2, 3]) {
+    let fin = 0, score = 0, t = 0; const env = { rng: rng(seed), base: seed, n: 0, fx: muet, snd: muet, vib() {}, pal: GAMES[id].pal, view: { x0: 0, y0: 0, x1: 400, y1: 720 }, score: n => { score = n; }, side() {}, end: d => { fin ||= d; } }, G = (await GAMES[id].load()).create(env);
+    const avant = JSON.stringify([G.g.balles, G.g.s]); G.down(...G.hint); assert.notEqual(JSON.stringify([G.g.balles, G.g.s]), avant, `${id} : premier toucher sans effet`);
+    while (!fin && t < 90) { G.update(STEP); t += STEP; } assert.ok(fin > 0.8 && fin < 2 && score > 0, `${id} : ${t.toFixed(0)} s, ${score}`);
+  }
 });
 // Mêmes couleurs que style.css : voile = 22 % de teinte, texte atténué = 88 % d'encre.
 test('palettes : textes lisibles (contraste 4,5)', () => {
@@ -27,7 +42,7 @@ test('palettes : textes lisibles (contraste 4,5)', () => {
 });
 test('service worker : tous les fichiers servis sont en cache', () => {
   const sw = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
-  for (const g of new Set(SEASONS.flatMap(s => s.games))) assert.ok(sw.includes(`'${g}'`), g);
+  for (const { id: g } of Object.values(GAMES).filter(g => g.load)) assert.ok(sw.includes(`'${g}'`), g);
   for (const f of readdirSync(new URL('../public/', import.meta.url))) if (/\.(js|css|html)$/.test(f) && f !== 'sw.js') assert.ok(sw.includes(`'${f}'`), f);
 });
 test('premier score définitif, meilleur score, essais et temps cumulés', () => {

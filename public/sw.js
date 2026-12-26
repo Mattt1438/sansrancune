@@ -1,9 +1,10 @@
 // Incrémenter VERSION à chaque déploiement, sinon les téléphones installés gardent l'ancien cache.
-const VERSION = 'sansrancune-10';
+const VERSION = 'sansrancune-11';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'core.js', 'perso.js', 'store.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png',
   'games/index.js', ...['lancer', 'essaim', 'trounoir', 'carrousel', 'tremplin', 'golf', 'rover', 'goupilles', 'passerelle', 'tour', 'boulons', 'bouchon',
     'penalty', 'sumo', 'alunissage', 'rempart', 'cascade', 'boule', 'fioles', 'triplette', 'curling',
-    'arc', 'fronde', 'lavage', 'peinture', 'echeveau', 'soute', 'aiguillage', 'fusion', 'balance'].map(g => `games/${g}.js`)];
+    'arc', 'fronde', 'lavage', 'peinture', 'echeveau', 'soute', 'aiguillage', 'fusion', 'balance',
+    'chamboule', 'slalom'].map(g => `games/${g}.js`)];
 
 const FONTS = 'https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Unbounded:wght@600;700;800&display=swap';
 
