@@ -9,7 +9,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const S = load(); Snd.muted = S.muted;
 const persist = () => save(S);
-const VERSION = '16';
+const VERSION = '17';
 const TAB = Math.random();               // distingue les onglets ouverts en même temps
 let day = today(), game = GAMES[gameOf(day)], boardDay = day, vue = 'jour', records = false;   // vue : jour, saison ou records
 const val = (n, g = game) => nf(n) + (g.unit ? ' ' + g.unit : '');   // espace insécable
@@ -136,7 +136,7 @@ function choisir(back) {
   mark(moi()); sheet(el('h2', { textContent: 'Ta grimace' }), el('p', { textContent: 'Tout le monde la voit quand tu mènes. Qui te bat lui lance une tarte.' }), list, err, btn('C’est bon', back));
 }
 
-/* ---------- Couronne : le plus de victoires de la saison d'avant. La règle est au serveur (/board/<jour>). ---------- */
+/* ---------- Couronne : le plus de points de la saison d'avant. La règle est au serveur (/board/<jour>). ---------- */
 let kings = [];   // noms couronnés cette saison
 const crown = (cls = '') => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path'); s.setAttribute('viewBox', '0 0 28 22'); s.setAttribute('class', 'crown ' + cls); s.setAttribute('role', 'img'); s.setAttribute('aria-label', 'Couronne'); p.setAttribute('d', 'M2 5l6.5 5.5L14 1l5.5 9.5L26 5l-2.2 12H4.2zM4.2 18.8h19.6V22H4.2z'); p.setAttribute('fill', 'currentColor'); s.append(p); return s; };
 const named = (name, as = name) => kings.includes(name) ? [crown(), as] : [as];
@@ -175,14 +175,13 @@ async function season() {
 }
 // L'aide : le barème, puis mes journées une par une, pour que chacun puisse refaire l'addition.
 function aide() {
-  const s = seasonOf(day), pts = auxPoints(s), li = (a, b) => el('li', {}, el('b', { textContent: a }), b), long = SEASONS.at(-1).games.length, k = (pts ? garde(s) : long - OUBLI), sum = mine.reduce((t, d) => t + (d.compte ? d.pts : 0), 0);
+  const s = seasonOf(day), li = (a, b) => el('li', {}, el('b', { textContent: a }), b), sum = mine.reduce((t, d) => t + (d.compte ? d.pts : 0), 0);
   const regles = [el('ul', { className: 'bareme' }, ...[...BAREME, JOUE].map((n, i) => el('li', {}, el('b', { textContent: n }), ['1er', '2e', '3e', 'Les autres'][i]))),
-    el('ul', { className: 'how' }, li('Chaque journée rapporte', 'Ta place au classement du jour donne tes points. Si personne d’autre ne joue, tu en as 1.'), li(`Tes ${OUBLI} pires journées s’effacent`, `Seules tes ${k} meilleures comptent. Une journée ratée vaut 0, donc tu peux t’absenter ${OUBLI} jours sans rien perdre.`),
+    el('ul', { className: 'how' }, li('Chaque journée rapporte', 'Ta place au classement du jour donne tes points. Si personne d’autre ne joue, tu en as 1.'), li(`Tes ${OUBLI} pires journées s’effacent`, `Seules tes ${garde(s)} meilleures comptent. Une journée ratée vaut 0, donc tu peux t’absenter ${OUBLI} jours sans rien perdre.`),
       li('La finale compte double', `Le dernier jour de la saison : ${[...BAREME, JOUE].map(n => n * 2).join(', ')} points.`), li('Le plus de points gagne la couronne', 'À égalité, le plus de victoires l’emporte. Encore à égalité, elle se partage.'), li('Trois autres prix', 'Le plus de tartes reçues, le plus de places gagnées depuis la mi-saison, et le plus de points aux casse-têtes.'))];
-  const moi = mine.length ? [el('details', { className: 'addition' }, el('summary', {}, pts ? 'Ton addition' : 'Tes journées', el('b', { textContent: unit(sum, s) })), el('ul', { className: 'compte' }, ...mine.map(d => el('li', { className: d.compte ? '' : 'non' }, `${shortOf(d.day)}, ${GAMES[d.game]?.name || d.game} : ${d.n > 1 ? `${d.rang}${d.rang > 1 ? 'e' : 'er'} sur ${d.n}` : 'personne d’autre'}${pts && d.day === s.to ? ', finale' : ''}`, el('b', { textContent: pts ? `+${d.pts}` : d.pts ? 'Victoire' : '' }))), el('li', { className: 'total' }, 'Total', el('b', { textContent: unit(sum, s) }))),
+  const moi = mine.length ? [el('details', { className: 'addition' }, el('summary', {}, 'Ton addition', el('b', { textContent: unit(sum, s) })), el('ul', { className: 'compte' }, ...mine.map(d => el('li', { className: d.compte ? '' : 'non' }, `${shortOf(d.day)}, ${GAMES[d.game]?.name || d.game} : ${d.n > 1 ? `${d.rang}${d.rang > 1 ? 'e' : 'er'} sur ${d.n}` : 'personne d’autre'}${d.day === s.to ? ', finale' : ''}`, el('b', { textContent: `+${d.pts}` }))), el('li', { className: 'total' }, 'Total', el('b', { textContent: unit(sum, s) }))),
     mine.some(d => !d.compte) ? el('p', { className: 'note', textContent: 'Les journées barrées sont tes moins bonnes : elles ne comptent pas.' }) : '')] : [];
-  const debut = shortOf(numDay(dayNum(seasonOf(day).to) + 1));
-  sheet(el('h2', { textContent: 'Comment on compte', tabIndex: -1, autofocus: true }), ...pts ? [regles[0], ...moi, regles[1]] : [el('p', { textContent: `Cette saison, le meilleur score de la journée donne une victoire, si vous êtes au moins deux. Le plus de victoires gagne la couronne.` }), ...moi, el('h3', { textContent: `Des points dès le ${debut}` }), ...regles], btn('Compris', close));
+  sheet(el('h2', { textContent: 'Comment on compte', tabIndex: -1, autofocus: true }), regles[0], ...moi, regles[1], btn('Compris', close));
 }
 
 /* ---------- Accueil ---------- */
@@ -308,7 +307,8 @@ function welcome() {
 /* ---------- Quoi de neuf : montré une fois à chaque joueur après une mise à jour ---------- */
 // Une ligne par nouveauté, la plus récente en haut : [VERSION qui l'apporte, titre, explication]. Qui a sauté des versions voit tout ce qu'il a manqué.
 const NEWS = [
-  [16, 'Le classement de la saison', 'Un onglet « Saison » dans le classement : l’écart avec chacun, et qui monte. Dès le 20 janvier, chaque journée rapportera des points, pas seulement la première place. Touche « ? » pour voir le calcul.'],
+  [17, 'Des points dès maintenant', 'La saison 1 se joue aux points, et tes journées depuis le 25 décembre sont déjà comptées. 5 points au premier, 3 au deuxième, 2 au troisième, 1 aux autres. Regarde l’onglet « Saison » du classement.'],
+  [16, 'Le classement de la saison', 'Un onglet « Saison » dans le classement : l’écart avec chacun, et qui monte. Touche « ? » pour voir le calcul.'],
   [15, 'Grimaces et tartes', 'Quand tu mènes, ta grimace nargue tout le monde. Si on te bat, elle reçoit une tarte à la crème. Choisis la tienne dans le classement.'],
   [14, 'Cinq jeux à essayer', 'Pêche aux comètes, Pile la moitié, Où est Pépin ?, La fanfare et Chemin de lune sont dans « S’entraîner », hors classement. Joue, puis donne ton avis.'],
   [13, 'Trois jeux à essayer', 'Gardien givré (hockey), Panier volant (basket) et Grand Prix (course) sont dans « S’entraîner », hors classement. Joue, puis donne ton avis.'],
