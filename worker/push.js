@@ -1,4 +1,5 @@
 // Notifications Web Push sans dépendance : contenu chiffré (RFC 8291) et expéditeur signé (RFC 8292).
+import { GRIMACES } from '../public/grimaces.js';
 const C = crypto.subtle, te = new TextEncoder(), P256 = { name: 'ECDH', namedCurve: 'P-256' };
 export const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 export const raw = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
@@ -43,10 +44,11 @@ export function local(tz, at = new Date()) {
   return { day: +(p.year + p.month + p.day), hour: +p.hour };
 }
 // `me` vient de passer de `old` à `best` : prévenir ceux qu'il double, si c'est encore ce jour-là chez eux.
-export async function beaten(env, me, name, { day, game, old, best }) {
-  const { results } = await env.DB.prepare(`SELECT u.endpoint, u.p256dh, u.auth, u.tz, s.best FROM scores s JOIN subs u ON u.player = s.player
+// `proie` : le meneur détrôné, qui reçoit la tarte.
+export async function beaten(env, me, { name, grimace }, { day, game, old, best, proie }) {
+  const { results } = await env.DB.prepare(`SELECT u.endpoint, u.p256dh, u.auth, u.tz, s.best, s.player FROM scores s JOIN subs u ON u.player = s.player
     WHERE s.day = ? AND s.game = ? AND s.player <> ? AND s.best >= ? AND s.best < ? ORDER BY s.best DESC LIMIT 40`).bind(day, game, me, old, best).all();
-  await send(env, results.filter(r => local(r.tz).day === day).map(r => ({ ...r, msg: { title: `${name} t’a dépassé`, body: `${nf(best)} contre ${nf(r.best)} pour toi. Sans rancune ?`, tag: 'score' } })));
+  await send(env, results.filter(r => local(r.tz).day === day).map(r => ({ ...r, msg: { title: r.player === proie ? `${name} t’a lancé une tarte 🥧` : `${name} t’a dépassé ${GRIMACES[grimace]?.[1] || ''}`.trim(), body: `${nf(best)} contre ${nf(r.best)} pour toi. Sans rancune ?`, tag: 'score' } })));
 }
 // Chaque heure : ceux chez qui il est 18 h passées et qui n'ont pas joué. Une seule fois par jour.
 // ponytail: 40 envois par passage (limite de l'offre gratuite : 50 appels), trois passages par soir ; file d'attente au-delà de 120 abonnés par fuseau.

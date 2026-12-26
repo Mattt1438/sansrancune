@@ -7,7 +7,7 @@ export function load(raw) {
   for (const [d, r] of Object.entries(s.days || {})) if (/^\d{8}$/.test(d) && r && r.game)
     days[d] = { game: String(r.game), first: num(r.first), best: Math.max(num(r.best), num(r.first)), tries: Math.max(1, num(r.tries, 1)), time: num(r.time), sent: !!r.sent };
   return {
-    name: typeof s.name === 'string' ? s.name : '', sentName: typeof s.sentName === 'string' ? s.sentName : '', token: typeof s.token === 'string' ? s.token : '', muted: !!s.muted, news: num(s.news), crown: num(s.crown), days,
+    name: typeof s.name === 'string' ? s.name : '', sentName: typeof s.sentName === 'string' ? s.sentName : '', token: typeof s.token === 'string' ? s.token : '', muted: !!s.muted, news: num(s.news), crown: num(s.crown), grimace: typeof s.grimace === 'string' ? s.grimace : '', days,
     crews: Array.isArray(s.crews) ? s.crews.filter(c => c && c.code && c.name) : [], crew: s.crew || '',
     open: s.open && s.open.day && s.open.game ? s.open : null,
   };
