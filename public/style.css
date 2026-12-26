@@ -121,7 +121,7 @@ dialog .crown.big{display:block;width:84px;height:66px;margin:0 auto 12px;color:
 
 dialog{border:0;padding:26px 22px calc(env(safe-area-inset-bottom) + 24px);width:min(460px,100%);max-width:none;max-height:92dvh;margin:auto auto 0;border-radius:32px 32px 0 0;background:var(--bg);color:var(--ink);text-align:center;box-shadow:0 0 0 100vmax rgba(20,10,46,.5)}
 dialog::backdrop{background:none}
-dialog.wait :is(.btn,.ask button){pointer-events:none}
+dialog.wait :is(.btn,.ask button,.gout button){pointer-events:none}
 dialog[open]{animation:rise .34s cubic-bezier(.2,1.2,.4,1)}
 @keyframes rise{from{transform:translateY(60%)}}
 @media (min-width:600px){dialog{margin:auto;border-radius:32px}}
@@ -152,6 +152,9 @@ dialog h2:focus{outline:0}
 #moues button[aria-pressed=true]{border-color:var(--ink)}
 #moues .pepin{height:auto;width:100%}
 .place{color:var(--ink);font-weight:800}
+.gout{display:flex;align-items:center;justify-content:center;gap:10px;min-height:48px;font-weight:700;font-size:16px;color:var(--dim)}
+.gout button{width:56px;height:48px;border-radius:16px;background:var(--veil);font-size:22px;line-height:1}
+.gout button:active{transform:scale(.92)}
 .ask{margin:0 0 20px;padding:14px;border-radius:20px;background:var(--veil)}
 .ask p{margin:0}
 .ask .by{font-size:14px}

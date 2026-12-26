@@ -72,6 +72,7 @@ test('place du jour : le rival juste devant, sinon le poursuivant', () => {
   assert.equal(place(rows.slice(2), 10), null);
 });
 test('sauvegarde abîmée réparée', () => {
+  assert.deepEqual(load('{"gouts":{"tour":{"up":true},"golf":3,"arc":null}}').gouts, { tour: { up: true, sent: false } });
   assert.deepEqual(load('pas du json').days, {});
   const s = load('{"days":{"20261221":{"game":"essaim","first":30,"best":"x"},"zut":1},"crews":5,"open":3}');
   assert.equal(s.days[20261221].best, 30); assert.equal(s.days[20261221].tries, 1); assert.deepEqual(s.crews, []); assert.equal(s.open, null);
@@ -201,6 +202,12 @@ test('API', { skip: !API }, async t => {
   assert.equal((await call(n, 'POST', '/feedback', { kind: 'idee', text: 'Un jeu de pêche' })).status, 200);
   for (const bad of [{ kind: 'zut', text: 'a' }, { kind: 'bug', text: ' ' }, { kind: 'jeu', text: '' }, { kind: 'jeu', rating: 9, text: 'a' }, { kind: 'idee', text: 'x'.repeat(1001) }])
     assert.equal((await call(n, 'POST', '/feedback', bad)).status, 400, JSON.stringify(bad).slice(0, 60));
+  // Goûts : un pouce par joueur et par jeu, modifiable ; des totaux publics, sans nom
+  const jeu = 'jeu' + [...u].map(c => String.fromCharCode(97 + c.charCodeAt() % 26)).join('').slice(0, 12), total = async () => (await (await fetch(`${API}/api/gouts`, { headers: { 'cf-connecting-ip': 'gouts' + u } })).json()).jeux.find(j => j.game === jeu);
+  assert.equal((await call(tok(), 'PUT', '/gouts', { gouts: { [jeu]: true } })).status, 401);
+  for (const bad of [{}, { gouts: {} }, { gouts: { [jeu]: 1 } }, { gouts: { 'X;': true } }]) assert.equal((await call(a, 'PUT', '/gouts', bad)).status, 400);
+  await call(a, 'PUT', '/gouts', { gouts: { [jeu]: true } }); await call(b, 'PUT', '/gouts', { gouts: { [jeu]: true } }); await call(b, 'PUT', '/gouts', { gouts: { [jeu]: false } });
+  assert.deepEqual(await total(), { game: jeu, pour: 1, contre: 1 }); assert.equal((await call(b, 'GET', '/me')).gouts[jeu], false);
   // Idées : proposer, voter (pas pour soi, un seul vote modifiable), commenter
   assert.equal((await call(n, 'GET', '/ideas')).status, 401);
   const { id } = await call(a, 'POST', '/ideas', { text: ' Un jeu\nde pêche ' }), idea = async t => (await call(t, 'GET', '/ideas')).ideas.find(i => i.id === id), todo = async t => (await call(t, 'GET', `/board/${day}`)).votes;
@@ -229,9 +236,9 @@ test('API', { skip: !API }, async t => {
   const a2 = tok(), mien = async t => (await call(t, 'GET', '/me')).days?.find(r => r.day === day), avant = await mien(a);
   assert.equal((await call(a2, 'PUT', '/me', { name: Ana.toUpperCase().replace('A', 'À') })).status, 409);
   assert.equal((await call(a2, 'GET', '/me')).status, 401);
-  await call(a2, 'PUT', '/me', { name: 'Tmp ' + u }); await call(a2, 'POST', '/scores', { scores: [{ ...g, first: 700, best: 800, tries: 2, time: 5 }] });
+  await call(a2, 'PUT', '/me', { name: 'Tmp ' + u }); await call(a2, 'POST', '/scores', { scores: [{ ...g, first: 700, best: 800, tries: 2, time: 5 }] }); await call(a2, 'PUT', '/gouts', { gouts: { [jeu]: false } });
   await call(a2, 'PUT', `/ideas/${id}/vote`, { yes: true }); assert.equal((await idea(a)).pour, 2);
-  assert.equal((await call(a2, 'PUT', '/me', { name: Ana, claim: true })).name, Ana);
+  assert.equal((await call(a2, 'PUT', '/me', { name: Ana, claim: true })).name, Ana); assert.deepEqual(await total(), { game: jeu, pour: 1, contre: 1 });   // un seul avis par joueur
   assert.equal((await idea(a2)).me, true); assert.equal((await idea(a)).pour, 1);   // devenu l'auteur, son vote ne compte plus
   assert.deepEqual(await mien(a2), { ...avant, best: 800, tries: avant.tries + 2, time: avant.time + 5 });
   assert.deepEqual(await mien(a), await mien(a2));
