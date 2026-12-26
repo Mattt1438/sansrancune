@@ -28,6 +28,8 @@ const rangs = async (q, s) => (await q('SELECT r.*, p.name, p.grimace FROM rangs
 async function route(req, env, path, ctx) {
   const token = /^Bearer ([0-9a-f]{48})$/.exec(req.headers.get('authorization') || '')?.[1];
   if (!(await env.LIMIT.limit({ key: req.headers.get('cf-connecting-ip') || 'local' })).success) throw new Refus(429, 'Doucement. Réessaie dans une minute.');
+  // Ce que les joueurs pensent des jeux : des totaux, aucun nom. Public, pour préparer la saison suivante.
+  if (req.method + ' ' + path === 'GET /gouts') return { jeux: (await env.DB.prepare('SELECT game, pour, contre FROM jeux_aimes').all()).results };
   if (!token) throw new Refus(401, 'Joueur inconnu.');
   const device = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)))].map(b => b.toString(16).padStart(2, '0')).join('');
   const q = (sql, ...a) => env.DB.prepare(sql).bind(...a), key = req.method + ' ' + path;
@@ -45,7 +47,7 @@ async function route(req, env, path, ctx) {
         q(`INSERT INTO scores (day, player, game, first, best, tries, time) SELECT day, ?1, game, first, best, tries, time FROM scores WHERE player = ?2
           ON CONFLICT (day, player) DO UPDATE SET best = max(best, excluded.best), tries = tries + excluded.tries, time = time + excluded.time WHERE game = excluded.game`, twin.id, me),
         q('DELETE FROM scores WHERE player = ?', me), q('UPDATE feedback SET player = ? WHERE player = ?', twin.id, me),
-        q('UPDATE ideas SET player = ? WHERE player = ?', twin.id, me), q('UPDATE comments SET player = ? WHERE player = ?', twin.id, me), q('UPDATE OR IGNORE votes SET player = ? WHERE player = ?', twin.id, me), q('DELETE FROM votes WHERE player = ?', me),
+        q('UPDATE ideas SET player = ? WHERE player = ?', twin.id, me), q('UPDATE comments SET player = ? WHERE player = ?', twin.id, me), q('UPDATE OR IGNORE votes SET player = ? WHERE player = ?', twin.id, me), q('DELETE FROM votes WHERE player = ?', me), q('UPDATE OR IGNORE gouts SET player = ? WHERE player = ?', twin.id, me), q('DELETE FROM gouts WHERE player = ?', me),
         q('UPDATE devices SET player = ? WHERE player = ?', twin.id, me), q('UPDATE subs SET player = ? WHERE player = ?', twin.id, me),
         q('UPDATE tartes SET victim = ? WHERE victim = ?', twin.id, me), q('UPDATE tartes SET player = ? WHERE player = ?', twin.id, me), q('DELETE FROM tartes WHERE victim = player'), q('DELETE FROM players WHERE id = ?', me), q('INSERT OR REPLACE INTO devices (id, player) VALUES (?, ?)', device, twin.id)]);
       return { name: twin.name };
@@ -67,7 +69,14 @@ async function route(req, env, path, ctx) {
   }
   const player = await q('SELECT name, grimace FROM players WHERE id = ?', me).first();
   if (!player) throw new Refus(401, 'Joueur inconnu.');
-  if (key === 'GET /me') return { ...player, days: (await q('SELECT day, game, first, best, tries, time FROM scores WHERE player = ?', me).all()).results };
+  if (key === 'GET /me') { const [d, g] = await Promise.all([q('SELECT day, game, first, best, tries, time FROM scores WHERE player = ?', me).all(), q('SELECT game, up FROM gouts WHERE player = ?', me).all()]); return { ...player, days: d.results, gouts: Object.fromEntries(g.results.map(r => [r.game, !!r.up])) }; }
+
+  // « Ce jeu te plaît ? » : { gouts: { jeu: true | false } }. Un nouvel avis remplace l'ancien.
+  if (key === 'PUT /gouts') {
+    const { gouts } = await body(req), l = gouts && typeof gouts === 'object' ? Object.entries(gouts) : [];
+    if (!l.length || l.length > 100 || l.some(([g, up]) => !GAME.test(g) || typeof up !== 'boolean')) throw new Refus(400, 'Avis invalide.');
+    await env.DB.batch(l.map(([g, up]) => q('INSERT INTO gouts (player, game, up) VALUES (?, ?, ?) ON CONFLICT (player, game) DO UPDATE SET up = excluded.up, created = unixepoch()', me, g, +up))); return { ok: true };
+  }
 
   // Narguer : la grimace du meneur, et la tarte reçue, marquée une fois vue.
   if (key === 'PUT /grimace') {

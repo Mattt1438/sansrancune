@@ -9,7 +9,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const S = load(); Snd.muted = S.muted;
 const persist = () => save(S);
-const VERSION = '18';
+const VERSION = '19';
 const TAB = Math.random();               // distingue les onglets ouverts en même temps
 let day = today(), game = GAMES[gameOf(day)], boardDay = day, vue = 'jour', records = false;   // vue : jour, saison ou records
 const val = (n, g = game) => nf(n) + (g.unit ? ' ' + g.unit : '');   // espace insécable
@@ -38,10 +38,15 @@ async function push() {
     if (tarte) proie = tarte;
     persist();
   }
+  const g = Object.entries(S.gouts).filter(([, r]) => !r.sent); if (!g.length) return;
+  await api('PUT', '/gouts', { gouts: Object.fromEntries(g.map(([id, r]) => [id, r.up])) });
+  for (const [id, r] of g) if (S.gouts[id] === r) r.sent = true;   // un avis changé entre-temps repartira
+  persist();
 }
 // Le serveur fait foi : il connaît les parties jouées sur un autre appareil, ou avant que ce navigateur soit vidé.
 async function pull() {
-  const { name, days, grimace: g } = await api('GET', '/me'); S.name = S.sentName = name; S.grimace = g;
+  const { name, days, grimace: g, gouts } = await api('GET', '/me'); S.name = S.sentName = name; S.grimace = g;
+  for (const [id, up] of Object.entries(gouts)) if (S.gouts[id]?.sent !== false) S.gouts[id] = { up, sent: true };
   for (const { day: d, ...r } of days) {
     const l = S.days[d]; if (l && l.game !== r.game) continue;
     S.days[d] = !l || l.sent ? { ...r, sent: true } : { game: r.game, first: r.first, best: Math.max(r.best, l.best), tries: Math.max(r.tries, l.tries), time: Math.max(r.time, l.time), sent: false };
@@ -260,14 +265,14 @@ const close = () => dlg.close();
 dlg.addEventListener('click', e => { if (e.target === dlg && !run && !dlg.querySelector('form')) close(); });   // un toucher à côté n'efface pas un texte
 // Échap ou retour Android : Chrome peut fermer la fenêtre malgré tout, donc on réagit à la fermeture elle-même.
 dlg.addEventListener('close', () => { if (run?.done) quit(); else if (run?.paused) resume(); retour(); });
-// Le retour du téléphone ferme la fenêtre au lieu de quitter l'app : une fenêtre ouverte vaut une étape d'historique, une seule.
+// Le retour du téléphone ferme la fenêtre, ou met la partie en pause, au lieu de quitter l'app : une fenêtre ou une partie vaut une étape d'historique, une seule.
 let etape = !!history.state?.fenetre, recule = false;
 function retour() {
-  const open = dlg.open || ranks.open; if (recule || open === etape) return;   // un recul est en cours : `popstate` reprendra d'ici
+  const open = dlg.open || ranks.open || !!run && !run.done; if (recule || open === etape) return;   // un recul est en cours : `popstate` reprendra d'ici
   etape = open; if (open) history.pushState({ fenetre: true }, ''); else { recule = true; history.back(); }
 }
 addEventListener('popstate', e => {
-  if (recule) recule = false; else { etape = !!e.state?.fenetre; if (!etape) (dlg.open ? dlg : ranks).close(); }
+  if (recule) recule = false; else { etape = !!e.state?.fenetre; if (!etape) dlg.open ? dlg.close() : ranks.open ? ranks.close() : run && !run.done && (run.on ? pause() : quit()); }
   retour();
 });
 // `popover` : sinon le message passe derrière la fenêtre ouverte.
@@ -307,6 +312,7 @@ function welcome() {
 /* ---------- Quoi de neuf : montré une fois à chaque joueur après une mise à jour ---------- */
 // Une ligne par nouveauté, la plus récente en haut : [VERSION qui l'apporte, titre, explication]. Qui a sauté des versions voit tout ce qu'il a manqué.
 const NEWS = [
+  [19, 'Ce jeu te plaît ?', 'Un pouce en fin de partie, et c’est noté. Les jeux les plus aimés reviendront aux saisons suivantes, les autres céderont leur place.'],
   [18, 'Une saison de 30 jours', 'La saison 1 part maintenant du 21 décembre. Tes quatre premières journées s’ajoutent à tes points.'],
   [17, 'Des points dès maintenant', 'La saison 1 se joue aux points, et tes journées déjà jouées sont comptées. 5 points au premier, 3 au deuxième, 2 au troisième, 1 aux autres. Regarde l’onglet « Saison » du classement.'],
   [16, 'Le classement de la saison', 'Un onglet « Saison » dans le classement : l’écart avec chacun, et qui monte. Touche « ? » pour voir le calcul.'],
@@ -329,17 +335,24 @@ function news() {
 const KINDS = { jeu: ['Ce jeu', 'Ce qui te plaît, ce qui t’énerve'], idee: ['Les idées', 'Un jeu, un changement, une folie…'], bug: ['Un bug', 'Que faisais-tu, et que s’est-il passé ?'] };
 const chips = (list, on, pick) => { const d = el('div', { className: 'seg' }); d.append(...list.map(([v, t]) => { const b = el('button', { type: 'button', textContent: t, onclick: () => { pick(v); for (const x of d.children) x.setAttribute('aria-pressed', x === b); } }); b.setAttribute('aria-pressed', v === on); return b; })); return d; };
 const kinds = (on, pick) => chips(Object.entries(KINDS).map(([k, v]) => [k, v[0]]), on, pick);
+// « Ce jeu te plaît ? » : un pouce par jeu, gardé ici et envoyé avec les scores. Le changer passe par « Donner mon avis ».
+function aime(g, up) { if (S.gouts[g.id]?.up === up) return; S.gouts[g.id] = { up, sent: false }; persist(); Promise.resolve(syncing).then(sync); }   // un envoi déjà parti ne l'emporte pas
+function gout(g, back) {
+  const avis = t => btn(t, () => feedback(g, 'jeu', back), 'link'); if (S.gouts[g.id]) return avis('Donner mon avis');
+  const vote = up => el('button', { type: 'button', textContent: up ? '👍' : '👎', ariaLabel: up ? 'J’aime' : 'Bof', onclick: () => { aime(g, up); const b = avis('C’est noté. Dire pourquoi ?'); box.replaceWith(b); b.focus({ preventScroll: true }); } });
+  const box = el('div', { className: 'gout', role: 'group', ariaLabel: 'Ce jeu te plaît ?' }, 'Ce jeu te plaît ?', vote(true), vote(false)); return box;
+}
 // `draft` : le texte déjà écrit suit d'un onglet à l'autre.
 function feedback(g, kind = 'jeu', back = close, draft = '') {
-  let rating = 0;
+  let up = S.gouts[g.id]?.up;
   const area = el('textarea', { rows: 4, maxLength: 1000, value: draft }), err = el('p', { className: 'err', role: 'alert' }), ok = btn('Envoyer'), note = el('p', { className: 'note' });
-  const rate = chips([[3, 'J’adore'], [2, 'Correct'], [1, 'Bof']], 0, v => { rating = v; });
+  const rate = chips([[true, '👍 J’aime'], [false, '👎 Bof']], up, v => { up = v; });
   const set = k => { kind = k; rate.hidden = k !== 'jeu'; area.placeholder = area.ariaLabel = KINDS[k][1]; note.textContent = k === 'bug' ? 'On joint la version du jeu et le modèle de ton appareil.' : ''; note.hidden = k !== 'bug'; };
   const f = el('form', { className: 'stack', onsubmit: async e => {
     e.preventDefault(); const text = area.value.trim(); err.textContent = '';
-    if (!text && !(kind === 'jeu' && rating)) { err.textContent = kind === 'jeu' ? 'Choisis une note ou écris un mot.' : 'Écris quelques mots.'; return; }
-    ok.disabled = true; token();
-    try { await api('POST', '/feedback', { kind, game: g.id, rating: kind === 'jeu' && rating ? rating : null, text, ...(kind === 'bug' && { context: `${VERSION} ${innerWidth}x${innerHeight} ${navigator.userAgent}`.slice(0, 300) }) }); back(); toast('Merci, c’est noté.'); }
+    const pouce = kind === 'jeu' && up !== undefined; if (!text && !pouce) { err.textContent = kind === 'jeu' ? 'Choisis un pouce ou écris un mot.' : 'Écris quelques mots.'; return; }
+    ok.disabled = true; token(); if (pouce) aime(g, up);
+    try { if (text) await api('POST', '/feedback', { kind, game: g.id, rating: pouce ? up ? 3 : 1 : null, text, ...(kind === 'bug' && { context: `${VERSION} ${innerWidth}x${innerHeight} ${navigator.userAgent}`.slice(0, 300) }) }); back(); toast('Merci, c’est noté.'); }
     catch (x) { err.textContent = x.status ? x.message : 'Pas de réseau. Ton texte reste ici, réessaie dans un instant.'; }
     ok.disabled = false;
   } }, kinds(kind, k => k === 'idee' ? ideas(g, back, area.value) : set(k)), rate, area, note, err, ok);
@@ -418,6 +431,7 @@ async function start(g = game, d = day, lab = false) {
   const h = rd.querySelector('.hand'), at = r.game.hint; h.classList.toggle('at', !!at);   // hint : [x, y] où montrer le geste
   h.style.cssText = at ? `left:${view.left + view.ox + at[0] * view.sc}px;top:${view.oy + at[1] * view.sc}px` : '';
   r.born = performance.now();
+  retour();
   if (again && g.gesture === 'tape') begin();   // relance immédiate dès le deuxième essai
 }
 function begin() { run.on = true; $('ready').classList.add('off'); if (run.lab) return;
@@ -468,7 +482,7 @@ function result(r, out) {
   sheet(el('h2', { textContent: title }), big, el('p', { textContent: line }), ...spot ? [spot] : [],
     el('div', { className: 'stack' }, btn('Rejouer', () => start(r.g, r.day, r.lab)), el('div', { className: 'pair' }, btn(r.lab ? 'Autre jeu' : 'Accueil', quit, 'soft'), r.lab ? null : btn('Défier', () => {
       share(`${r.g.name} : ${val(d.best, r.g)} en ${d.tries} essai${d.tries > 1 ? 's' : ''}. Sans rancune.`, link());
-    }, 'soft')), fresh && (apple || bell === false && Notification.permission === 'default') ? btn('Me prévenir si on me bat', e => { e.currentTarget.remove(); toggleBell(); }, 'link') : null, btn('Donner mon avis', () => feedback(r.g, 'jeu', back), 'link')));
+    }, 'soft')), fresh && (apple || bell === false && Notification.permission === 'default') ? btn('Me prévenir si on me bat', e => { e.currentTarget.remove(); toggleBell(); }, 'link') : null, gout(r.g, back)));
   if (spot && !r.sung) rivals(r, spot, back);
   if (!r.sung) hush();   // un tapotage de fin de partie ne saute pas le résultat
   if (fresh && !r.sung) Snd.win(); r.sung = true;
@@ -476,7 +490,7 @@ function result(r, out) {
 }
 function quit() {
   if (stale) return location.reload();
-  const lab = run?.lab; run = null; if (dlg.open) close(); $('stage').hidden = true; $('home').hidden = false; home(); if (lab) training(); else $('play').focus({ preventScroll: true });
+  const lab = run?.lab; run = null; if (dlg.open) close(); $('stage').hidden = true; $('home').hidden = false; home(); if (lab) training(); else $('play').focus({ preventScroll: true }); retour();
 }
 function pause() {
   if (!run || run.paused || run.done) return;

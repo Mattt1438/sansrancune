@@ -3,11 +3,12 @@ const KEY = 'sansrancune.v1';
 const num = (v, d = 0) => Number.isFinite(v) && v >= 0 ? Math.round(v) : d;
 export function load(raw) {
   let s = {}; try { s = JSON.parse(raw ?? localStorage.getItem(KEY)) || {}; } catch (e) {}
-  const days = {};
+  const days = {}, gouts = {};
+  for (const [g, r] of Object.entries(s.gouts || {})) if (typeof r?.up === 'boolean') gouts[g] = { up: r.up, sent: !!r.sent };   // « Ce jeu te plaît ? »
   for (const [d, r] of Object.entries(s.days || {})) if (/^\d{8}$/.test(d) && r && r.game)
     days[d] = { game: String(r.game), first: num(r.first), best: Math.max(num(r.best), num(r.first)), tries: Math.max(1, num(r.tries, 1)), time: num(r.time), sent: !!r.sent };
   return {
-    name: typeof s.name === 'string' ? s.name : '', sentName: typeof s.sentName === 'string' ? s.sentName : '', token: typeof s.token === 'string' ? s.token : '', muted: !!s.muted, news: num(s.news), crown: num(s.crown), grimace: typeof s.grimace === 'string' ? s.grimace : '', days,
+    name: typeof s.name === 'string' ? s.name : '', sentName: typeof s.sentName === 'string' ? s.sentName : '', token: typeof s.token === 'string' ? s.token : '', muted: !!s.muted, news: num(s.news), crown: num(s.crown), grimace: typeof s.grimace === 'string' ? s.grimace : '', days, gouts,
     crews: Array.isArray(s.crews) ? s.crews.filter(c => c && c.code && c.name) : [], crew: s.crew || '',
     open: s.open && s.open.day && s.open.game ? s.open : null,
   };

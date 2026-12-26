@@ -35,7 +35,8 @@
 - **Classement** : un seul, commun à tous les joueurs (`/board/…`). Les équipages privés existent encore au serveur (`/crews/…`), mais l'app ne les propose plus pour l'instant.
 - **Victoires** : une par journée finie, au premier du classement, si au moins deux joueurs ont joué. La règle est dans la vue `victoires`, nulle part ailleurs.
 - **Narguer** : le meneur du jour montre sa grimace (`players.grimace`) dès qu'il y a deux joueurs. Qui le détrône lui lance une tarte : une ligne dans `tartes`, décidée par le serveur à l'envoi du score. Le détrôné la voit une fois (`seen`). Ne jamais purger cette table : elle sert à compter les tartes de la saison. Ne pas renommer l'identifiant d'une grimace.
-- **Retour du téléphone** : il ferme la fenêtre ouverte (`retour()` dans `app.js`). Toute nouvelle `<dialog>` doit l'appeler à l'ouverture et à la fermeture.
+- **Goûts** : « Ce jeu te plaît ? », un pouce par joueur et par jeu (table `gouts`), modifiable. `/api/gouts` donne les totaux, sans nom ni jeton. Ils servent à composer la saison suivante : les mieux notés restent, les moins aimés sortent, le hasard départage, et un jeu sans assez d'avis n'est pas pénalisé.
+- **Retour du téléphone** : il ferme la fenêtre ouverte, ou met la partie en pause (`retour()` dans `app.js`). Toute nouvelle `<dialog>` doit l'appeler à l'ouverture et à la fermeture.
 - **Identité** : un nom = un joueur. Qui reprend un nom existant confirme « c'est moi », et l'appareil rejoint ce joueur (table `devices`), sans mot de passe : c'est voulu, entre amis.
 - **Accueil** : il tient dans l'écran sans défiler, dès 320x568. La planète absorbe la place qui reste.
 - **Notifications** : `worker/push.js`, sans service tiers. « X t'a dépassé » part à l'envoi d'un score, le rappel part à 18 h chez le joueur (cron horaire). La clé de signature est le secret `VAPID` du Worker (en local : `.dev.vars`, ignoré par git). Ne pas la changer : tous les abonnés seraient perdus.
