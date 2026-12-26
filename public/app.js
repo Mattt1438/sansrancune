@@ -6,7 +6,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const S = load(); Snd.muted = S.muted;
 const persist = () => save(S);
-const VERSION = '11';
+const VERSION = '12';
 const TAB = Math.random();               // distingue les onglets ouverts en même temps
 let day = today(), game = GAMES[gameOf(day)], boardDay = day, records = false;
 const val = (n, g = game) => nf(n) + (g.unit ? ' ' + g.unit : '');   // espace insécable
@@ -94,13 +94,13 @@ const named = (name, as = name) => kings.includes(name) ? [crown(), as] : [as];
 const tous = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' et ' + l.at(-1) : l[0];
 const wonOf = n => `${n} victoire${n > 1 ? 's' : ''}`;
 function race(list) {                      // la course à la prochaine couronne, sous le classement du jour
-  const s = seasonOf(day), top = list.filter((w, i) => i < 3 || w.me), r = $('race'); r.hidden = records || boardDay !== day; if (r.hidden) return;
+  const s = seasonOf(day), top = list.filter((w, i) => i < 3 || w.me), r = $('race'); r.hidden = records || boardDay !== day || !s.no; if (r.hidden) return;
   r.replaceChildren(el('b', { textContent: `Couronne de la saison ${s.no}` }), (top.length ? top.map(w => `${w.me ? 'toi' : w.name} ${w.n}`).join(', ') : 'Aucune victoire pour l’instant') + `. Remise après le ${shortOf(s.to)}.`);
 }
-// Annoncée une fois à chaque joueur, à sa première ouverture de la nouvelle saison.
+// Annoncée une fois à chaque joueur, à sa première ouverture de la nouvelle saison. S.crown : premier jour de la dernière saison annoncée.
 function crowning(list) {
-  const no = seasonOf(day).no - 1; if (!no || S.crown >= no || !list.length || run || dlg.open || ranks.open) return;
-  S.crown = no; persist(); const me = list.some(w => w.me), others = list.filter(w => !w.me).map(w => w.name), n = wonOf(list[0].n), more = list.length > 1;
+  const { no: cur, from } = seasonOf(day), no = cur - 1; if (no < 1 || S.crown >= from || !list.length || run || dlg.open || ranks.open) return;
+  S.crown = from; persist(); const me = list.some(w => w.me), others = list.filter(w => !w.me).map(w => w.name), n = wonOf(list[0].n), more = list.length > 1;
   sheet(crown('big'), el('h2', { textContent: me ? 'À toi la couronne' : `La couronne va à ${tous(others)}` }), el('p', { textContent: `${me ? more ? `Partagée avec ${tous(others)} : ${n} chacun` : `${n[0].toUpperCase() + n.slice(1)}` : n[0].toUpperCase() + n.slice(1) + (more ? ' chacun' : '')} pendant la saison ${no}. ${me ? 'Elle reste à côté de ton nom toute la saison. Garde-la.' : 'Elle est à prendre à la fin de cette saison.'}` }), btn(me ? 'Merci, merci' : 'Compris', close));
 }
 
@@ -117,7 +117,7 @@ function statsOf(r) { return [['1er score', val(r.first, GAMES[r.game])], ['Meil
 function home() {
   if (today() !== day) { day = today(); game = GAMES[gameOf(day)]; boardDay = day; }
   paint(game); buildPlanet();
-  const s = seasonOf(day), bar = $('season').lastElementChild; $('season').firstElementChild.textContent = `Saison ${s.no} : ${s.left > 1 ? s.left + ' jeux à venir' : s.left ? 'plus qu’un jeu à venir' : 'dernier jeu'}`; bar.max = s.total; bar.value = s.total - s.left;
+  const s = seasonOf(day), bar = $('season').lastElementChild; $('season').firstElementChild.textContent = `${s.no ? 'Saison ' + s.no : 'Rodage'} : ${s.left > 1 ? s.left + ' jeux à venir' : s.left ? 'plus qu’un jeu à venir' : 'dernier jeu'}`; bar.max = s.total; bar.value = s.total - s.left;
   $('date').textContent = dateOf(day); $('title').textContent = game.name; $('rule').textContent = game.rule;
   stats();
   $('sound').innerHTML = `<svg width="22" height="20" viewBox="0 0 20 18" aria-hidden="true"><path d="M2.5 6.5h3l4-3.5v12l-4-3.5h-3z" fill="currentColor"/><path d="${S.muted ? 'M13 6.5l5 5m0-5l-5 5' : 'M12.5 6a4.2 4.2 0 0 1 0 6M15 3.5a7.6 7.6 0 0 1 0 11'}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
@@ -223,7 +223,7 @@ const NEWS = [
 ];
 function news() {
   const fresh = NEWS.filter(([v]) => v > S.news); if (!fresh.length || dlg.open) return;
-  S.news = NEWS[0][0]; if (!S.name) S.crown = seasonOf(day).no - 1; persist(); if (!S.name) return;   // un nouveau joueur n'a rien manqué
+  S.news = NEWS[0][0]; if (!S.name) S.crown = seasonOf(day).from; persist(); if (!S.name) return;   // un nouveau joueur n'a rien manqué
   sheet(el('h2', { textContent: 'Quoi de neuf' }), el('ul', { className: 'how' }, ...fresh.map(([, a, b]) => el('li', {}, el('b', { textContent: a }), b))), btn('Compris', () => { close(); board(); }));
 }
 

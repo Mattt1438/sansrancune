@@ -25,7 +25,7 @@
 - Hébergement : Cloudflare seulement (Workers, fichiers statiques, D1), dans l'offre gratuite.
 - **En ligne** : https://sansrancune.mattt1438.workers.dev. Ne pas changer d'adresse : les scores et l'identité des joueurs y sont liés. Publier : `VERSION`, `NEWS`, puis fusionner dans `main` : `.github/workflows/ci.yml` lance les tests, les migrations et `wrangler deploy`. Ne pas publier à la main, sinon le site en ligne et `main` divergent. Le compte héberge un autre site : ne toucher qu'au Worker et à la base `sansrancune`. Juste après l'envoi, un nouveau fichier peut répondre 404 par moments pendant une minute ou deux : attendre avant de conclure.
 - **Calendrier** : ne jamais modifier une saison entamée. Pour ajouter des jeux, ajouter une saison datée d'au moins deux jours plus tard, sinon des amis pas encore à jour joueraient à un autre jeu.
-- **Saison** : pour le joueur, c'est un tour complet de la liste, chaque jeu une fois. Le numéro et les jeux à venir se calculent dans `seasonOf`, nulle part ailleurs.
+- **Saison** : pour le joueur, c'est un tour complet de la liste, chaque jeu une fois. Le numéro et les jeux à venir se calculent dans `seasonOf`, nulle part ailleurs. Les quatre jours du lancement (`rodage`) portent le numéro 0 : ni saison, ni couronne.
 - **Couronne** : à qui a le plus de victoires (vue `victoires`) dans la saison finie, partagée en cas d'égalité, portée toute la saison suivante. Rien n'est stocké : `/board/<jour>` la recalcule (`crown`), avec la course en cours (`race`).
 - **Équité** : ne pas changer les règles ou la génération d'un jeu le jour où il est joué.
 - **Cache** : incrémenter `VERSION` dans `public/sw.js` et `public/app.js` (même numéro) à chaque déploiement et y ajouter tout nouveau fichier (un test le vérifie).
