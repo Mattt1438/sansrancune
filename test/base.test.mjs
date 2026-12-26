@@ -117,7 +117,7 @@ test('victoires : une par journée jouée à plusieurs, même ordre que le class
   assert.deepEqual(db.prepare('SELECT day, player FROM victoires ORDER BY day').all().map(r => r.day + r.player), ['1a', '2b', '3b']);   // égalité : premier score, puis essais ; le jour 4, joué seul, ne compte pas
 });
 
-test('couronne : le plus de victoires de la saison d’avant, partagée à égalité, sans le rodage ni la journée en cours', async () => {
+test('couronne : le plus de points de la saison d’avant, sans le rodage ni la journée en cours', async () => {
   const { default: worker } = await import('../worker/index.js'), db = new DatabaseSync(':memory:'), dir = new URL('../worker/migrations/', import.meta.url); for (const f of readdirSync(dir).sort()) db.exec(readFileSync(new URL(f, dir), 'utf8'));
   // D1 imité par SQLite : juste ce que le classement utilise.
   const DB = { prepare: sql => ({ bind: (...a) => { const p = Object.fromEntries(a.map((v, i) => [i + 1, v])), all = () => /\?1/.test(sql) ? db.prepare(sql).all(p) : db.prepare(sql).all(...a); return { all: async () => ({ results: all() }), first: async () => all()[0] ?? null }; } }), batch: l => Promise.all(l.map(q => q.all())) };
@@ -126,8 +126,8 @@ test('couronne : le plus de victoires de la saison d’avant, partagée à égal
   const gagne = (day, qui) => { for (const p of [hash, 'b', 'c']) sc.run(day, p, p === qui ? 90 : 10); };
   gagne(20261221, 'b'); for (const [d, q] of [[20261225, hash], [20261226, 'c'], [20270118, 'c'], [20270119, hash], [20270120, 'b'], [20270121, 'b'], [20270122, 'c']]) gagne(d, q);
   const vu = async d => { const r = await worker.fetch(new Request(`https://x.test/api/board/${d}`, { headers: { authorization: 'Bearer ' + tok } }), { DB, LIMIT: { limit: async () => ({ success: true }) } }, {}), j = await r.json(); assert.equal(r.status, 200, j.error); return [j.crown, j.race].map(l => l.map(w => w.name + w.n + (w.me ? '*' : '')).join(' ')); };
-  assert.deepEqual(await vu(20261222), ['', 'Bob1']); assert.deepEqual(await vu(20261226), ['', 'Ana1*']); assert.deepEqual(await vu(20270119), ['', 'Cam2 Ana1*']);
-  assert.deepEqual(await vu(20270120), ['Ana2* Cam2', '']); assert.deepEqual(await vu(20270122), ['Ana2* Cam2', 'Bob10 Ana6* Cam4']); assert.deepEqual(await vu(20270219), ['Bob12', '']);   // dès la saison 2, des points
+  assert.deepEqual(await vu(20261222), ['', 'Bob1']); assert.deepEqual(await vu(20261226), ['', 'Ana5* Bob3 Cam2']); assert.deepEqual(await vu(20270119), ['', 'Cam12 Ana11* Bob7']);
+  assert.deepEqual(await vu(20270120), ['Ana21*', '']); assert.deepEqual(await vu(20270122), ['Ana21*', 'Bob10 Ana6* Cam4']); assert.deepEqual(await vu(20270219), ['Bob12', '']);   // la finale du 19 janvier compte double
 });
 
 test('saison aux points : barème, cinq journées effacées, finale double, égalités, prix', async () => {
@@ -142,8 +142,8 @@ test('saison aux points : barème, cinq journées effacées, finale double, éga
   assert.equal(tot(bilan([...journee(0, ['ana', 'bob', 'cam']), ...journee(1, ['cam', 'bob', 'ana'])], s)), '1ana7 1cam7 3bob6'); assert.equal(couronne(bilan([...journee(0, ['ana', 'cam']), ...journee(1, ['cam', 'ana'])], s)).length, 2);
   assert.equal(tot(bilan([...journee(0, ['ana', 'x', 'bob']), ...journee(1, ['x', 'bob', 'y', 'ana']), ...journee(2, ['y', 'z', 'x', 'bob'])], s)).split(' ').slice(0, 2).join(' '), '1x10 2y7');
   assert.deepEqual(couronne(bilan(journee(0, ['ana']), s)), []);   // seul de toute la saison : pas de couronne
-  // Avant la saison 2 : des victoires, rien ne s'efface
-  assert.equal(tot(bilan(plein, { ...s, no: 1 })), '1ana25 2bob0');
+  // Pendant le rodage : des victoires, rien ne s'efface
+  assert.equal(tot(bilan(plein, { ...s, no: 0 })), '1ana25 2bob0');
   // Prix : Bob dernier à la mi-saison, premier à la fin
   const tour = [...Array(5).keys()].flatMap(i => journee(i, ['ana', 'cam', 'bob'])).concat([...Array(14).keys()].flatMap(i => journee(16 + i, ['bob', 'cam', 'ana']))), p = prix(tour, [{ player: 'cam', n: 3 }, { player: 'ana', n: 1 }], s);
   assert.deepEqual(p.map(x => [x.id, x.n, x.qui.map(q => q.player).join()]).slice(0, 2), [['entarte', 3, 'cam'], ['remontee', 2, 'bob']]); assert.equal(p[2].id, 'casse');
