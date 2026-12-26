@@ -38,6 +38,17 @@ export const GAMES = {
     pal: { bg: '#ffd9a8', ink: '#3b1a10', accent: '#5a2bc4', on: '#ffffff', land: '#ff8636', sea: '#f2b777', high: '#ffffff' }, load: () => import('./basket.js') },
   grandprix: { name: 'Grand Prix', family: 'Arcade', rule: 'Appuie pour freiner, juste avant le virage.', gesture: 'tape', direct: true,
     pal: { bg: '#d8f0c8', ink: '#1d2b1a', accent: '#c4152b', on: '#ffffff', land: '#7cc36a', sea: '#a9d894', high: '#ffffff' }, load: () => import('./grandprix.js') },
+  peche: { name: 'Pêche aux comètes', family: 'Arcade', rule: 'Descends en évitant tout, remonte en attrapant.', gesture: 'glisse',
+    pal: { bg: '#0a5f86', ink: '#ffffff', accent: '#ffb52b', on: '#331f00', land: '#ff8f6b', sea: '#07435f', high: '#d6f4ff' }, load: () => import('./peche.js') },
+  // Coup d'œil, oreille et mémoire
+  moitie: { name: 'Pile la moitié', family: 'Arcade', rule: 'Coupe en deux parts égales, d’un trait.', gesture: 'glisse', perTry: true,
+    pal: { bg: '#f6efe4', ink: '#2b1a3a', accent: '#0b7a53', on: '#ffffff', land: '#ff9d5c', sea: '#dccfb8', high: '#ffffff' }, load: () => import('./moitie.js') },
+  foule: { name: 'Où est Pépin ?', family: 'Arcade', rule: 'Trouve Pépin dans la foule, tape-le.', gesture: 'tape', direct: true, perTry: true,
+    pal: { bg: '#ff8fb8', ink: '#3d0a2a', accent: '#3d0a2a', on: '#ffffff', land: '#ffe08a', sea: '#ec6f9f', high: '#ffffff' }, load: () => import('./foule.js') },
+  fanfare: { name: 'La fanfare', family: 'Arcade', rule: 'Tape en mesure avec l’orchestre.', gesture: 'tape', direct: true,
+    pal: { bg: '#6b0f2a', ink: '#ffffff', accent: '#ffc94a', on: '#3a2200', land: '#ffc94a', sea: '#4a081b', high: '#ffe9c2' }, load: () => import('./fanfare.js') },
+  dalles: { name: 'Chemin de lune', family: 'Casse-tête', rule: 'Retiens le chemin, puis refais-le.', gesture: 'tape', direct: true, perTry: true,
+    pal: { bg: '#43281e', ink: '#ffffff', accent: '#7df0c8', on: '#06302a', land: '#c99a6b', sea: '#291b14', high: '#fff0d2' }, load: () => import('./dalles.js') },
   // Pub : ceux qu'on voit dans les pubs, mais pour vrai
   essaim: { name: 'Essaim', family: 'Pub', rule: 'Glisse, fais grossir l’essaim, évite les scies.', gesture: 'glisse',
     pal: { ui: '#087376', bg: '#0fa3a3', ink: '#ffffff', accent: '#ffd23f', on: '#3a2500', land: '#ffd23f', sea: '#0b7285', high: '#fff3c4' }, load: () => import('./essaim.js') },
