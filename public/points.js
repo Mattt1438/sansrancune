@@ -1,6 +1,6 @@
 // Classement de la saison : tout le calcul est ici, partagé par le serveur, l'aide de l'app et les tests. N'importe rien.
 // Ne pas changer une règle pendant une saison entamée : la dater comme DEBUT.
-export const DEBUT = 1;                    // première saison jouée aux points. Avant (le rodage), une victoire par journée gagnée.
+export const DEBUT = 1;                    // première saison jouée aux points. Avant, une victoire par journée gagnée.
 export const BAREME = [5, 3, 2], JOUE = 1, OUBLI = 5;   // points des trois premiers, de tous les autres, et journées qu'on peut rater
 // Les casse-têtes du catalogue (un test compare avec `family`), recopiés car le serveur ne charge pas les jeux.
 export const CASSE = ['carrousel', 'fioles', 'bouchon', 'boulons', 'echeveau', 'soute', 'aiguillage', 'triplette', 'fusion', 'balance', 'dalles'];
