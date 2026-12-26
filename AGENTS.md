@@ -14,6 +14,7 @@
 | `public/grimaces.js`, `public/narguer.js` | Grimaces du meneur : la liste (partagée avec le serveur, n'importe rien) et les dessins, tarte comprise. |
 | `public/store.js` | Sauvegarde locale `sansrancune.v1`. Ne pas casser le format. |
 | `public/saisons.js` | Calendrier (`SEASONS`) et saisons, partagés avec le serveur. N'importe rien. |
+| `public/points.js` | Règles et calcul des points de la saison, partagés avec le serveur. N'importe rien. |
 | `public/games/index.js` | Catalogue des jeux. Un jeu absent de toute saison est « à l’essai » : seulement dans « S'entraîner ». |
 | `public/games/<id>.js` | Un mini-jeu par fichier. Contrat, barre de qualité et étapes pour en ajouter un : `docs/JEUX.md`. |
 | `worker/` | API Cloudflare (Worker) et schéma D1 : joueurs, équipages, scores, avis, idées. |
@@ -27,7 +28,8 @@
 - **En ligne** : https://sansrancune.mattt1438.workers.dev. Ne pas changer d'adresse : les scores et l'identité des joueurs y sont liés. Publier : `VERSION`, `NEWS`, puis fusionner dans `main` : `.github/workflows/ci.yml` lance les tests, les migrations et `wrangler deploy`. Ne pas publier à la main, sinon le site en ligne et `main` divergent. Le compte héberge un autre site : ne toucher qu'au Worker et à la base `sansrancune`. Juste après l'envoi, un nouveau fichier peut répondre 404 par moments pendant une minute ou deux : attendre avant de conclure.
 - **Calendrier** : ne jamais modifier une saison entamée. Pour ajouter des jeux, ajouter une saison datée d'au moins deux jours plus tard, sinon des amis pas encore à jour joueraient à un autre jeu.
 - **Saison** : pour le joueur, c'est un tour complet de la liste, chaque jeu une fois. Le numéro et les jeux à venir se calculent dans `seasonOf`, nulle part ailleurs. Les quatre jours du lancement (`rodage`) portent le numéro 0 : ni saison, ni couronne.
-- **Couronne** : à qui a le plus de victoires (vue `victoires`) dans la saison finie, partagée en cas d'égalité, portée toute la saison suivante. Rien n'est stocké : `/board/<jour>` la recalcule (`crown`), avec la course en cours (`race`).
+- **Classement de la saison** : `public/points.js`, nulle part ailleurs (serveur, aide et tests s'en servent). Dès la saison 2 : 5, 3, 2 points, puis 1 ; les 5 pires journées s'effacent ; la dernière compte double. Les rangs viennent de la vue `rangs`. Ne pas changer une règle pendant une saison entamée : la dater, comme `DEBUT`. Un nouveau casse-tête s'ajoute aussi à `CASSE` (un test le vérifie).
+- **Couronne** : en saison 1, à qui a le plus de victoires (vue `victoires`) ; ensuite, à qui a le plus de points. Partagée en cas d'égalité, portée toute la saison suivante. Rien n'est stocké : `/board/<jour>` la recalcule (`crown`), avec les prix de la saison finie (`prix`) et la course en cours (`race`).
 - **Équité** : ne pas changer les règles ou la génération d'un jeu le jour où il est joué.
 - **Cache** : incrémenter `VERSION` dans `public/sw.js` et `public/app.js` (même numéro) à chaque déploiement et y ajouter tout nouveau fichier (un test le vérifie).
 - **Classement** : un seul, commun à tous les joueurs (`/board/…`). Les équipages privés existent encore au serveur (`/crews/…`), mais l'app ne les propose plus pour l'instant.

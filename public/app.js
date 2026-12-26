@@ -2,15 +2,16 @@ import { W, H, STEP, TAU, clamp, lerp, nf, rng, light, dark, fbm, label, Snd, Fx
 import { GAMES, SEASONS, gameOf, seasonOf, enEssai, seedOf, dayNum, numDay } from './games/index.js';
 import { GRIMACES } from './grimaces.js';
 import { grimace, entarte, combi, VOL } from './narguer.js';
+import { BAREME, JOUE, OUBLI, auxPoints, garde } from './points.js';
 import { load, save, record, ever, place, today, clock } from './store.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const S = load(); Snd.muted = S.muted;
 const persist = () => save(S);
-const VERSION = '15';
+const VERSION = '16';
 const TAB = Math.random();               // distingue les onglets ouverts en même temps
-let day = today(), game = GAMES[gameOf(day)], boardDay = day, records = false;
+let day = today(), game = GAMES[gameOf(day)], boardDay = day, vue = 'jour', records = false;   // vue : jour, saison ou records
 const val = (n, g = game) => nf(n) + (g.unit ? ' ' + g.unit : '');   // espace insécable
 
 /* ---------- Réseau ---------- */
@@ -140,16 +141,48 @@ let kings = [];   // noms couronnés cette saison
 const crown = (cls = '') => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path'); s.setAttribute('viewBox', '0 0 28 22'); s.setAttribute('class', 'crown ' + cls); s.setAttribute('role', 'img'); s.setAttribute('aria-label', 'Couronne'); p.setAttribute('d', 'M2 5l6.5 5.5L14 1l5.5 9.5L26 5l-2.2 12H4.2zM4.2 18.8h19.6V22H4.2z'); p.setAttribute('fill', 'currentColor'); s.append(p); return s; };
 const named = (name, as = name) => kings.includes(name) ? [crown(), as] : [as];
 const tous = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' et ' + l.at(-1) : l[0];
-const wonOf = n => `${n} victoire${n > 1 ? 's' : ''}`;
+const unit = (n, s) => `${nf(n)} ${auxPoints(s) ? 'point' : 'victoire'}${n > 1 ? 's' : ''}`;
 function race(list) {                      // la course à la prochaine couronne, sous le classement du jour
-  const s = seasonOf(day), top = list.filter((w, i) => i < 3 || w.me), r = $('race'); r.hidden = records || boardDay !== day || !s.no; if (r.hidden) return;
-  r.replaceChildren(el('b', { textContent: `Couronne de la saison ${s.no}` }), (top.length ? top.map(w => `${w.me ? 'toi' : w.name} ${w.n}`).join(', ') : 'Aucune victoire pour l’instant') + `. Remise après le ${shortOf(s.to)}.`);
+  const s = seasonOf(day), top = list.filter((w, i) => i < 3 || w.me), r = $('race'); r.hidden = vue !== 'jour' || boardDay !== day || !s.no; if (r.hidden) return;
+  r.replaceChildren(el('b', { textContent: `Couronne de la saison ${s.no}` }), (top.length ? top.map(w => `${w.me ? 'toi' : w.name} ${w.n}`).join(', ') : `Aucun${auxPoints(s) ? ' point' : 'e victoire'} pour l’instant`) + `. Remise après le ${shortOf(s.to)}.`, el('u', { textContent: 'Voir la saison' }));
 }
 // Annoncée une fois à chaque joueur, à sa première ouverture de la nouvelle saison. S.crown : premier jour de la dernière saison annoncée.
-function crowning(list) {
+const PRIX = { entarte: ['Le plus de tartes reçues', n => `${n} tarte${n > 1 ? 's' : ''}`], remontee: ['La plus belle remontée', n => `${n} place${n > 1 ? 's' : ''} depuis la mi-saison`], casse: ['L’as des casse-têtes', n => `${n} point${n > 1 ? 's' : ''}`] };
+function crowning(list, gagnes = []) {
   const { no: cur, from } = seasonOf(day), no = cur - 1; if (no < 1 || S.crown >= from || !list.length || run || dlg.open || ranks.open) return;
-  S.crown = from; persist(); const me = list.some(w => w.me), others = list.filter(w => !w.me).map(w => w.name), n = wonOf(list[0].n), more = list.length > 1;
-  sheet(crown('big'), el('h2', { textContent: me ? 'À toi la couronne' : `La couronne va à ${tous(others)}` }), el('p', { textContent: `${me ? more ? `Partagée avec ${tous(others)} : ${n} chacun` : `${n[0].toUpperCase() + n.slice(1)}` : n[0].toUpperCase() + n.slice(1) + (more ? ' chacun' : '')} pendant la saison ${no}. ${me ? 'Elle reste à côté de ton nom toute la saison. Garde-la.' : 'Elle est à prendre à la fin de cette saison.'}` }), btn(me ? 'Merci, merci' : 'Compris', close));
+  S.crown = from; persist(); const me = list.some(w => w.me), others = list.filter(w => !w.me).map(w => w.name), n = unit(list[0].n, { no }), more = list.length > 1;
+  sheet(crown('big'), el('h2', { textContent: me ? 'À toi la couronne' : `La couronne va à ${tous(others)}` }), el('p', { textContent: `${me && more ? `Partagée avec ${tous(others)} : ` : ''}${n}${more ? ' chacun' : ''} pendant la saison ${no}. ${me ? 'Elle reste à côté de ton nom toute la saison. Garde-la.' : 'Elle est à prendre à la fin de cette saison.'}` }),
+    gagnes.length ? el('ul', { className: 'how' }, ...gagnes.map(p => el('li', {}, el('b', { textContent: PRIX[p.id][0] }), `${tous(p.qui.map(w => w.me ? 'Toi' : w.name))}, ${PRIX[p.id][1](p.n)}`))) : '', btn(me ? 'Merci, merci' : 'Compris', close));
+}
+
+/* ---------- Classement de la saison : le calcul est au serveur, les règles dans points.js ---------- */
+let mine = [];                             // mes journées de la saison, pour l'aide
+async function season() {
+  const s = seasonOf(day), id = ++boardReq, pts = auxPoints(s);
+  $('boardT').replaceChildren(s.no ? `Saison ${s.no}` : 'Rodage', el('small', { textContent: s.left ? `Encore ${s.left + 1} jeux, jusqu’au ${shortOf(s.to)}` : pts ? 'Finale : points doublés' : 'Dernier jeu' }));
+  $('race').hidden = true; $('rows').replaceChildren(); $('boardMsg').textContent = S.name ? 'Chargement…' : 'Choisis un nom pour entrer dans le classement.'; if (!S.name) return;
+  try {
+    await sync(); const d = await api('GET', `/saison/${day}`); if (id !== boardReq) return; mine = d.mine;
+    $('rows').replaceChildren(...d.rows.map((r, i, l) => {
+      const q = l.slice(0, i).findLast(x => x.n > r.n), egal = l.find(x => x !== r && x.rang === r.rang), bits = [];
+      if (r.move) bits.push(el('span', { className: r.move > 0 ? 'monte' : 'baisse', textContent: `${r.move > 0 ? '▲' : '▼'} ${Math.abs(r.move)}`, title: r.move > 0 ? 'Places gagnées hier' : 'Places perdues hier' }));
+      if (r.n) bits.push(egal ? `à égalité avec ${egal.me ? 'toi' : egal.name}` : q ? `à ${unit(q.n - r.n, s)} ${q.me ? 'de toi' : (/^[aeiouyhàâéèêëîïôùûœ]/i.test(q.name) ? 'd’' : 'de ') + q.name}` : pts ? unit(r.wins, {}) : `${r.jours} journée${r.jours > 1 ? 's' : ''}`);
+      if (r.auj) bits.push(`+${r.auj} aujourd’hui`); if (!bits.length) bits.push(`${r.jours || 1} journée${r.jours > 1 ? 's' : ''}`);
+      return el('li', { className: r.me ? 'me' : '' }, el('span', { className: 'rk' }, !i && r.n && l.length > 1 ? scene(r.name, () => r.me ? moi() : r.grimace, { large: 1 }) : r.rang), el('span', { className: 'nm' }, ...named(r.name)), el('span', { className: 'bs', textContent: nf(r.n) }), el('span', { className: 'dt' }, ...bits.flatMap((b, k) => k ? [', ', b] : [b])));
+    }));
+    $('boardMsg').textContent = !d.rows.length ? 'La saison commence. À toi l’honneur.' : `En ${pts ? 'points' : 'victoires'}. Aujourd’hui est provisoire et s’ajoute demain.`;
+  } catch (e) { if (id === boardReq) $('boardMsg').textContent = navigator.onLine && e.status ? e.message : 'Hors ligne. La saison revient avec le réseau.'; }
+}
+// L'aide : le barème, puis mes journées une par une, pour que chacun puisse refaire l'addition.
+function aide() {
+  const s = seasonOf(day), pts = auxPoints(s), li = (a, b) => el('li', {}, el('b', { textContent: a }), b), long = SEASONS.at(-1).games.length, k = (pts ? garde(s) : long - OUBLI), sum = mine.reduce((t, d) => t + (d.compte ? d.pts : 0), 0);
+  const regles = [el('ul', { className: 'bareme' }, ...[...BAREME, JOUE].map((n, i) => el('li', {}, el('b', { textContent: n }), ['1er', '2e', '3e', 'Les autres'][i]))),
+    el('ul', { className: 'how' }, li('Chaque journée rapporte', 'Ta place au classement du jour donne tes points. Si personne d’autre ne joue, tu en as 1.'), li(`Tes ${OUBLI} pires journées s’effacent`, `Seules tes ${k} meilleures comptent. Une journée ratée vaut 0, donc tu peux t’absenter ${OUBLI} jours sans rien perdre.`),
+      li('La finale compte double', `Le dernier jour de la saison : ${[...BAREME, JOUE].map(n => n * 2).join(', ')} points.`), li('Le plus de points gagne la couronne', 'À égalité, le plus de victoires l’emporte. Encore à égalité, elle se partage.'), li('Trois autres prix', 'Le plus de tartes reçues, le plus de places gagnées depuis la mi-saison, et le plus de points aux casse-têtes.'))];
+  const moi = mine.length ? [el('details', { className: 'addition' }, el('summary', {}, pts ? 'Ton addition' : 'Tes journées', el('b', { textContent: unit(sum, s) })), el('ul', { className: 'compte' }, ...mine.map(d => el('li', { className: d.compte ? '' : 'non' }, `${shortOf(d.day)}, ${GAMES[d.game]?.name || d.game} : ${d.n > 1 ? `${d.rang}${d.rang > 1 ? 'e' : 'er'} sur ${d.n}` : 'personne d’autre'}${pts && d.day === s.to ? ', finale' : ''}`, el('b', { textContent: pts ? `+${d.pts}` : d.pts ? 'Victoire' : '' }))), el('li', { className: 'total' }, 'Total', el('b', { textContent: unit(sum, s) }))),
+    mine.some(d => !d.compte) ? el('p', { className: 'note', textContent: 'Les journées barrées sont tes moins bonnes : elles ne comptent pas.' }) : '')] : [];
+  const debut = shortOf(numDay(dayNum(seasonOf(day).to) + 1));
+  sheet(el('h2', { textContent: 'Comment on compte', tabIndex: -1, autofocus: true }), ...pts ? [regles[0], ...moi, regles[1]] : [el('p', { textContent: `Cette saison, le meilleur score de la journée donne une victoire, si vous êtes au moins deux. Le plus de victoires gagne la couronne.` }), ...moi, el('h3', { textContent: `Des points dès le ${debut}` }), ...regles], btn('Compris', close));
 }
 
 /* ---------- Accueil ---------- */
@@ -165,7 +198,7 @@ function statsOf(r) { return [['1er score', val(r.first, GAMES[r.game])], ['Meil
 function home() {
   if (today() !== day) { day = today(); game = GAMES[gameOf(day)]; boardDay = day; meneur = null; }
   paint(game); buildPlanet();
-  const s = seasonOf(day), bar = $('season').lastElementChild; $('season').firstElementChild.textContent = `${s.no ? 'Saison ' + s.no : 'Rodage'} : ${s.left > 1 ? s.left + ' jeux à venir' : s.left ? 'plus qu’un jeu à venir' : 'dernier jeu'}`; bar.max = s.total; bar.value = s.total - s.left;
+  const s = seasonOf(day), bar = $('season').lastElementChild; $('season').firstElementChild.textContent = `${s.no ? 'Saison ' + s.no : 'Rodage'} : ${s.left > 1 ? s.left + ' jeux à venir' : s.left ? 'plus qu’un jeu à venir' : auxPoints(s) ? 'finale, points doublés' : 'dernier jeu'}`; bar.max = s.total; bar.value = s.total - s.left;
   $('date').textContent = dateOf(day); $('title').textContent = game.name; $('rule').textContent = game.rule;
   stats();
   $('sound').innerHTML = `<svg width="22" height="20" viewBox="0 0 20 18" aria-hidden="true"><path d="M2.5 6.5h3l4-3.5v12l-4-3.5h-3z" fill="currentColor"/><path d="${S.muted ? 'M13 6.5l5 5m0-5l-5 5' : 'M12.5 6a4.2 4.2 0 0 1 0 6M15 3.5a7.6 7.6 0 0 1 0 11'}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
@@ -180,20 +213,22 @@ function stats() {
 }
 let boardReq = 0;
 async function board() {
+  records = vue === 'records'; const enSaison = vue === 'saison' && ranks.open;
+  for (const [b, v] of [['modeDay', 'jour'], ['modeSeason', 'saison'], ['modeAll', 'records']]) $(b).setAttribute('aria-pressed', vue === v);
+  $('dayPrev').style.visibility = enSaison ? 'hidden' : ''; $('dayNext').hidden = enSaison; $('aide').hidden = !enSaison; if (enSaison) return season();
   const n = dayNum(day) - dayNum(boardDay), id = ++boardReq, now = !n && !records;
   const gid = S.days[boardDay]?.game || gameOf(boardDay), local = records ? ever(S, gid) : S.days[boardDay];
   const me = local && { name: S.name || 'Toi', me: !!S.name, game: gid, ...local, ...(records && Object.values(S.days).filter(r => r.game === gid).reduce((a, r) => ({ tries: a.tries + r.tries, time: a.time + r.time }), { tries: 0, time: 0 })) };
   $('boardT').replaceChildren(...records ? [GAMES[gid].name, el('small', { textContent: 'Records de tous les temps' })] : [n === 0 ? 'Aujourd’hui' : n === 1 ? 'Hier' : shortOf(boardDay), el('small', { textContent: GAMES[gid].name })]);
   if (!now) $('race').hidden = true;
-  $('modeDay').setAttribute('aria-pressed', !records); $('modeAll').setAttribute('aria-pressed', records);
   $('dayNext').disabled = n === 0; $('dayPrev').disabled = boardDay <= SEASONS[0].from;
   const show = (rows, msg) => { $('rows').replaceChildren(...rows.map(rowOf)); $('boardMsg').textContent = msg; };
   if (now) $('teaser').textContent = 'Les scores du jour';
   show(me ? [me] : [], me || !S.name ? '' : 'Chargement…');
   if (!S.name) return;
   try {
-    await sync(); let { rows, votes, wins, crown: rois = [], race: course = [], tarte } = await api('GET', `/board/${records ? 'records/' + gid : boardDay}`), msg = ''; if (id !== boardReq) return;
-    badge(votes); if (now) { kings = rois.map(w => w.name); victories(wins || []); race(course); crowning(rois); }
+    await sync(); let { rows, votes, wins, crown: rois = [], race: course = [], tarte, prix: gagnes } = await api('GET', `/board/${records ? 'records/' + gid : boardDay}`), msg = ''; if (id !== boardReq) return;
+    badge(votes); if (now) { kings = rois.map(w => w.name); victories(wins || []); race(course); crowning(rois, gagnes); }
     if (me && !S.days[boardDay]?.sent && !records) { if (!rows.some(r => r.me)) rows = [me, ...rows].sort((a, b) => b.best - a.best); msg = 'Ton score n’est pas encore parti. Vérifie la date de ton téléphone.'; }
     else if (!rows.length) msg = n || records ? 'Personne n’a joué ce jour-là.' : 'Personne n’a encore joué. À toi l’honneur.';
     show(rows, msg); if (now) { $('teaser').textContent = teaser(rows); meneur = rows.length > 1 ? rows[0] : null; const libre = !run && !dlg.open && !ranks.open; if (tarte && libre) entarteMoi(tarte.name); else if (proie && libre) { const p = proie; proie = null; if (p.day === day) detrone(p); } }
@@ -273,6 +308,7 @@ function welcome() {
 /* ---------- Quoi de neuf : montré une fois à chaque joueur après une mise à jour ---------- */
 // Une ligne par nouveauté, la plus récente en haut : [VERSION qui l'apporte, titre, explication]. Qui a sauté des versions voit tout ce qu'il a manqué.
 const NEWS = [
+  [16, 'Le classement de la saison', 'Un onglet « Saison » dans le classement : l’écart avec chacun, et qui monte. Dès le 20 janvier, chaque journée rapportera des points, pas seulement la première place. Touche « ? » pour voir le calcul.'],
   [15, 'Grimaces et tartes', 'Quand tu mènes, ta grimace nargue tout le monde. Si on te bat, elle reçoit une tarte à la crème. Choisis la tienne dans le classement.'],
   [14, 'Cinq jeux à essayer', 'Pêche aux comètes, Pile la moitié, Où est Pépin ?, La fanfare et Chemin de lune sont dans « S’entraîner », hors classement. Joue, puis donne ton avis.'],
   [13, 'Trois jeux à essayer', 'Gardien givré (hockey), Panier volant (basket) et Grand Prix (course) sont dans « S’entraîner », hors classement. Joue, puis donne ton avis.'],
@@ -565,9 +601,11 @@ $('notif').onclick = toggleBell; showBell();
 $('rename').onclick = () => { ranks.close(); welcome(); };
 $('moue').onclick = () => { ranks.close(); S.name ? choisir(() => { close(); home(); }) : welcome(); };
 ranks.addEventListener('click', e => { if (e.target === ranks) ranks.close(); });
-ranks.addEventListener('close', () => { boardDay = day; records = false; board(); retour(); });
-$('modeDay').onclick = () => { records = false; board(); };
-$('modeAll').onclick = () => { records = true; board(); };
+ranks.addEventListener('close', () => { boardDay = day; vue = 'jour'; board(); retour(); });
+$('modeDay').onclick = () => { vue = 'jour'; board(); };
+$('modeSeason').onclick = $('race').onclick = () => { vue = 'saison'; board(); ranks.scrollTop = 0; };
+$('aide').onclick = aide;
+$('modeAll').onclick = () => { vue = 'records'; board(); };
 $('fbBtn').onclick = () => $('fbBtn').classList.contains('new') ? ideas(game) : feedback(game);
 $('trainBtn').onclick = training;
 addEventListener('resize', () => { if (run) resize(); });
