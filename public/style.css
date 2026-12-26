@@ -61,7 +61,25 @@ h1{margin:0;font-size:clamp(28px,min(11.4vw,6.6dvh),54px);line-height:1;text-wra
 #boardMsg{margin:10px 4px 16px;text-align:center;color:var(--dim);font-size:15px;text-wrap:balance}
 #boardMsg:empty{margin:0 0 14px}
 
-#race{max-width:none;margin:0 0 14px;padding:10px 14px;border-radius:16px;background:var(--veil);font-size:14px;line-height:1.4;color:var(--dim);text-wrap:balance}
+#race{display:block;width:100%;margin:0 0 14px;padding:10px 14px;border-radius:16px;background:var(--veil);font-size:14px;line-height:1.4;color:var(--dim);text-wrap:balance}
+#race u{display:block;text-underline-offset:3px}
+#aide{font-weight:800;font-size:20px}
+.monte,.baisse{font-weight:800;color:var(--ink)}
+.bareme{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 16px;padding:0;list-style:none}
+.bareme li{padding:10px 2px;border-radius:16px;background:var(--veil);font-size:13.5px;color:var(--dim)}
+.bareme b{display:block;font:800 24px/1.1 Unbounded,sans-serif;color:var(--ink)}
+dialog h3{margin:0 0 6px;font-size:17px;font-weight:800;text-align:left}
+.addition{margin:0 0 16px;padding:0 14px;border-radius:16px;background:var(--veil);text-align:left}
+.addition summary{display:flex;justify-content:space-between;gap:10px;min-height:48px;align-items:center;font-weight:800;cursor:pointer}
+.addition summary::before{content:'▸'}
+.addition[open] summary::before{content:'▾'}
+.addition summary b{margin-left:auto}
+.compte{list-style:none;margin:0 0 8px;padding:0;text-align:left;font-size:15px}
+.compte li{display:flex;gap:10px;justify-content:space-between;padding:7px 0;border-top:2px solid var(--veil);color:var(--dim)}
+.compte b{color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.compte .non{text-decoration:line-through}
+.compte .non b{font-weight:600;color:var(--dim)}
+.compte .total{color:var(--ink);font-weight:800}
 #race b{display:block;color:var(--ink);font-size:15px}
 .crown{display:inline-block;width:1.15em;height:.9em;margin-right:.35em;vertical-align:-.06em}
 dialog .crown.big{display:block;width:84px;height:66px;margin:0 auto 12px;color:var(--accent)}

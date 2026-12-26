@@ -127,7 +127,26 @@ test('couronne : le plus de victoires de la saison d’avant, partagée à égal
   gagne(20261221, 'b'); for (const [d, q] of [[20261225, hash], [20261226, 'c'], [20270118, 'c'], [20270119, hash], [20270120, 'b'], [20270121, 'b'], [20270122, 'c']]) gagne(d, q);
   const vu = async d => { const r = await worker.fetch(new Request(`https://x.test/api/board/${d}`, { headers: { authorization: 'Bearer ' + tok } }), { DB, LIMIT: { limit: async () => ({ success: true }) } }, {}), j = await r.json(); assert.equal(r.status, 200, j.error); return [j.crown, j.race].map(l => l.map(w => w.name + w.n + (w.me ? '*' : '')).join(' ')); };
   assert.deepEqual(await vu(20261222), ['', 'Bob1']); assert.deepEqual(await vu(20261226), ['', 'Ana1*']); assert.deepEqual(await vu(20270119), ['', 'Cam2 Ana1*']);
-  assert.deepEqual(await vu(20270120), ['Ana2* Cam2', '']); assert.deepEqual(await vu(20270122), ['Ana2* Cam2', 'Bob2']); assert.deepEqual(await vu(20270219), ['Bob2', '']);
+  assert.deepEqual(await vu(20270120), ['Ana2* Cam2', '']); assert.deepEqual(await vu(20270122), ['Ana2* Cam2', 'Bob10 Ana6* Cam4']); assert.deepEqual(await vu(20270219), ['Bob12', '']);   // dès la saison 2, des points
+});
+
+test('saison aux points : barème, cinq journées effacées, finale double, égalités, prix', async () => {
+  const { bilan, couronne, prix, ptsOf, CASSE, garde } = await import('../public/points.js'), s = { ...seasonOf(20270120), mi: 20270203 }, jour = i => numDay(dayNum(20270120) + i);
+  assert.deepEqual([ptsOf(1, 4), ptsOf(2, 4), ptsOf(3, 4), ptsOf(4, 4), ptsOf(9, 9), ptsOf(1, 1), ptsOf(1, 2, true), ptsOf(4, 4, true)], [5, 3, 2, 1, 1, 1, 10, 2]);
+  assert.deepEqual([...CASSE].sort(), Object.keys(GAMES).filter(g => GAMES[g].family === 'Casse-tête').sort()); assert.equal(garde(s), 25);
+  const journee = (i, qui) => qui.map((player, k) => ({ day: jour(i), player, name: player, game: gameOf(jour(i)), rang: k + 1, n: qui.length })), tot = l => l.map(p => p.rang + p.player + p.n).join(' ');
+  // Ana gagne 30 jours : 25 comptent, dont la finale. Bob rate 5 jours et ne perd rien.
+  const plein = Array.from({ length: 30 }, (_, i) => journee(i, i < 5 ? ['ana'] : ['ana', 'bob'])).flat(); assert.equal(tot(bilan(plein, s)), '1ana130 2bob78');   // 24 x 5 + 10 ; 24 x 3 + 6
+  assert.equal(bilan(plein, s)[0].days.filter(d => !d.compte).length, 5); assert.equal(tot(bilan(plein, s, jour(4))), '1ana5 2bob0');
+  // Égalité de points : les victoires départagent, sinon la couronne se partage
+  assert.equal(tot(bilan([...journee(0, ['ana', 'bob', 'cam']), ...journee(1, ['cam', 'bob', 'ana'])], s)), '1ana7 1cam7 3bob6'); assert.equal(couronne(bilan([...journee(0, ['ana', 'cam']), ...journee(1, ['cam', 'ana'])], s)).length, 2);
+  assert.equal(tot(bilan([...journee(0, ['ana', 'x', 'bob']), ...journee(1, ['x', 'bob', 'y', 'ana']), ...journee(2, ['y', 'z', 'x', 'bob'])], s)).split(' ').slice(0, 2).join(' '), '1x10 2y7');
+  assert.deepEqual(couronne(bilan(journee(0, ['ana']), s)), []);   // seul de toute la saison : pas de couronne
+  // Avant la saison 2 : des victoires, rien ne s'efface
+  assert.equal(tot(bilan(plein, { ...s, no: 1 })), '1ana25 2bob0');
+  // Prix : Bob dernier à la mi-saison, premier à la fin
+  const tour = [...Array(5).keys()].flatMap(i => journee(i, ['ana', 'cam', 'bob'])).concat([...Array(14).keys()].flatMap(i => journee(16 + i, ['bob', 'cam', 'ana']))), p = prix(tour, [{ player: 'cam', n: 3 }, { player: 'ana', n: 1 }], s);
+  assert.deepEqual(p.map(x => [x.id, x.n, x.qui.map(q => q.player).join()]).slice(0, 2), [['entarte', 3, 'cam'], ['remontee', 2, 'bob']]); assert.equal(p[2].id, 'casse');
 });
 
 const API = process.env.API;
@@ -192,6 +211,8 @@ test('API', { skip: !API }, async t => {
   assert.equal(await todo(b), before - 1);
   assert.equal((await call(b, 'POST', `/ideas/${id}/comments`, { text: ' ' })).status, 400);
   await call(b, 'POST', `/ideas/${id}/comments`, { text: 'Oui !' });
+  // Saison : chacun y est, avec ses propres journées
+  const sais = await call(a, 'GET', `/saison/${day}`); assert.equal(sais.rows.filter(r => r.me).length, 1); assert.ok(sais.rows.every((r, i, l) => r.rang <= i + 1 && (!i || l[i - 1].n >= r.n))); assert.ok(Array.isArray(sais.mine)); assert.equal((await call(a, 'GET', '/saison/20261399')).status, 400);
   const { left, ...seen } = await idea(b); assert.ok(left > 259100 && left <= 259200);
   assert.deepEqual(seen, { id, name: Ana, text: 'Un jeu de pêche', pour: 1, contre: 1, statut: 'vote', me: false, vote: 1, comments: [{ name: Bob, text: 'Oui !' }] });
   assert.equal((await idea(a)).me, true); assert.equal((await idea(a)).vote, null);
