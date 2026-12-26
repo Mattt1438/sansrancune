@@ -6,7 +6,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const S = load(); Snd.muted = S.muted;
 const persist = () => save(S);
-const VERSION = '12';
+const VERSION = '13';
 const TAB = Math.random();               // distingue les onglets ouverts en même temps
 let day = today(), game = GAMES[gameOf(day)], boardDay = day, records = false;
 const val = (n, g = game) => nf(n) + (g.unit ? ' ' + g.unit : '');   // espace insécable
@@ -215,6 +215,7 @@ function welcome() {
 /* ---------- Quoi de neuf : montré une fois à chaque joueur après une mise à jour ---------- */
 // Une ligne par nouveauté, la plus récente en haut : [VERSION qui l'apporte, titre, explication]. Qui a sauté des versions voit tout ce qu'il a manqué.
 const NEWS = [
+  [13, 'Trois jeux à essayer', 'Gardien givré (hockey), Panier volant (basket) et Grand Prix (course) sont dans « S’entraîner », hors classement. Joue, puis donne ton avis.'],
   [11, 'Deux jeux à essayer', 'Chamboule-tout et Slalom géant sont dans « S’entraîner », hors classement. Joue, puis donne ton avis.'],
   [11, 'La couronne', 'Une saison, c’est un tour de tous les jeux, et l’accueil montre combien il en reste. Qui a le plus de victoires à la fin porte la couronne toute la saison suivante.'],
   [10, 'Les victoires', 'Le meilleur score de la journée donne une victoire. L’accueil montre qui a gagné hier et le total de chacun. Touche la ligne pour voir le classement d’hier.'],
