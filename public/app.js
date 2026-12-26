@@ -6,7 +6,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const S = load(); Snd.muted = S.muted;
 const persist = () => save(S);
-const VERSION = '13';
+const VERSION = '14';
 const TAB = Math.random();               // distingue les onglets ouverts en même temps
 let day = today(), game = GAMES[gameOf(day)], boardDay = day, records = false;
 const val = (n, g = game) => nf(n) + (g.unit ? ' ' + g.unit : '');   // espace insécable
@@ -172,12 +172,22 @@ function rowOf(r, i) {
 
 /* ---------- Fenêtres ---------- */
 const dlg = $('dlg'), ranks = $('ranks');
-function sheet(...kids) { dlg.replaceChildren(...kids); dlg.setAttribute('aria-label', dlg.querySelector('h2').textContent); if (!dlg.open) dlg.showModal(); }
+function sheet(...kids) { dlg.replaceChildren(...kids); dlg.setAttribute('aria-label', dlg.querySelector('h2').textContent); if (!dlg.open) dlg.showModal(); retour(); }
 const btn = (textContent, onclick, cls = '') => el('button', { textContent, onclick, className: 'btn ' + cls });
 const close = () => dlg.close();
 dlg.addEventListener('click', e => { if (e.target === dlg && !run && !dlg.querySelector('form')) close(); });   // un toucher à côté n'efface pas un texte
 // Échap ou retour Android : Chrome peut fermer la fenêtre malgré tout, donc on réagit à la fermeture elle-même.
-dlg.addEventListener('close', () => { if (run?.done) quit(); else if (run?.paused) resume(); });
+dlg.addEventListener('close', () => { if (run?.done) quit(); else if (run?.paused) resume(); retour(); });
+// Le retour du téléphone ferme la fenêtre au lieu de quitter l'app : une fenêtre ouverte vaut une étape d'historique, une seule.
+let etape = !!history.state?.fenetre, recule = false;
+function retour() {
+  const open = dlg.open || ranks.open; if (recule || open === etape) return;   // un recul est en cours : `popstate` reprendra d'ici
+  etape = open; if (open) history.pushState({ fenetre: true }, ''); else { recule = true; history.back(); }
+}
+addEventListener('popstate', e => {
+  if (recule) recule = false; else { etape = !!e.state?.fenetre; if (!etape) (dlg.open ? dlg : ranks).close(); }
+  retour();
+});
 // `popover` : sinon le message passe derrière la fenêtre ouverte.
 function toast(s) { const t = $('toast'); t.hidePopover?.(); t.showPopover?.(); t.textContent = s; void t.offsetWidth; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), Math.max(2600, s.length * 60)); }
 async function share(text, url) {
@@ -215,6 +225,7 @@ function welcome() {
 /* ---------- Quoi de neuf : montré une fois à chaque joueur après une mise à jour ---------- */
 // Une ligne par nouveauté, la plus récente en haut : [VERSION qui l'apporte, titre, explication]. Qui a sauté des versions voit tout ce qu'il a manqué.
 const NEWS = [
+  [14, 'Cinq jeux à essayer', 'Pêche aux comètes, Pile la moitié, Où est Pépin ?, La fanfare et Chemin de lune sont dans « S’entraîner », hors classement. Joue, puis donne ton avis.'],
   [13, 'Trois jeux à essayer', 'Gardien givré (hockey), Panier volant (basket) et Grand Prix (course) sont dans « S’entraîner », hors classement. Joue, puis donne ton avis.'],
   [11, 'Deux jeux à essayer', 'Chamboule-tout et Slalom géant sont dans « S’entraîner », hors classement. Joue, puis donne ton avis.'],
   [11, 'La couronne', 'Une saison, c’est un tour de tous les jeux, et l’accueil montre combien il en reste. Qui a le plus de victoires à la fin porte la couronne toute la saison suivante.'],
@@ -482,7 +493,7 @@ function training() {
     const b = el('button', { onclick: () => { run = null; start(g, day, true); } }, enEssai(g.id) ? el('small', { textContent: 'À l’essai' }) : '', el('b', { textContent: g.name }), g.rule);
     b.style.cssText = `background:${g.pal.ui || g.pal.bg};color:${g.pal.ink}`; return b;
   });
-  sheet(el('h2', { textContent: 'Entraînement' }), el('p', { textContent: 'Hors classement, avec une nouvelle partie à chaque fois.' }), el('div', { id: 'lab' }, ...list), btn('Fermer', () => { history.replaceState(null, '', location.pathname); close(); }, 'link'));
+  sheet(el('h2', { textContent: 'Entraînement' }), el('p', { textContent: 'Hors classement, avec une nouvelle partie à chaque fois.' }), el('div', { id: 'lab' }, ...list), btn('Fermer', close, 'link'));
 }
 
 /* ---------- Démarrage ---------- */
@@ -492,14 +503,14 @@ $('pause').addEventListener('pointerup', () => { if (run?.on) pause(); });   // 
 $('sound').onclick = () => { S.muted = Snd.muted = !S.muted; persist(); if (S.muted) Snd.sleep(); else { Snd.ensure(); Snd.good(); } home(); };
 $('dayPrev').onclick = () => { boardDay = numDay(dayNum(boardDay) - 1); board(); };
 $('dayNext').onclick = () => { boardDay = numDay(dayNum(boardDay) + 1); board(); };
-$('ranksBtn').onclick = () => { ranks.showModal(); board(); };
-$('wins').onclick = () => { boardDay = numDay(dayNum(day) - 1); ranks.showModal(); board(); };
+$('ranksBtn').onclick = () => { ranks.showModal(); retour(); board(); };
+$('wins').onclick = () => { boardDay = numDay(dayNum(day) - 1); ranks.showModal(); retour(); board(); };
 $('ranksClose').onclick = () => ranks.close();
 $('invite').onclick = () => share('Un nouveau mini-jeu chaque jour, le même pour tout le monde. Viens te mesurer à moi.', link());
 $('notif').onclick = toggleBell; showBell();
 $('rename').onclick = () => { ranks.close(); welcome(); };
 ranks.addEventListener('click', e => { if (e.target === ranks) ranks.close(); });
-ranks.addEventListener('close', () => { boardDay = day; records = false; board(); });
+ranks.addEventListener('close', () => { boardDay = day; records = false; board(); retour(); });
 $('modeDay').onclick = () => { records = false; board(); };
 $('modeAll').onclick = () => { records = true; board(); };
 $('fbBtn').onclick = () => $('fbBtn').classList.contains('new') ? ideas(game) : feedback(game);
@@ -507,7 +518,7 @@ $('trainBtn').onclick = training;
 addEventListener('resize', () => { if (run) resize(); });
 addEventListener('online', () => { run ? sync() : board(); });
 document.addEventListener('visibilitychange', () => { last = performance.now(); if (document.hidden) { if (run?.on) pause(); Snd.sleep(); } else if (!run) home(); });
-const route = () => { if (location.hash === '#labo') training(); };
+const route = () => { if (location.hash === '#labo') { history.replaceState(history.state, '', location.pathname); training(); } };
 addEventListener('hashchange', route);
 // Partie interrompue : l'essai compte, sauf si un autre onglet est justement en train de la jouer.
 (async () => {
@@ -517,7 +528,7 @@ addEventListener('hashchange', route);
 })();
 // Un autre onglet a écrit : on reprend sa version, sans perdre la partie en cours ici.
 addEventListener('storage', e => { if (e.key !== 'sansrancune.v1') return; const o = S.open; Object.assign(S, load()); if (run?.on && !run.done && !run.lab) S.open = o; if (!run && !dlg.open) home(); });
-home(); route(); news(); if (!S.name && !dlg.open) welcome(); requestAnimationFrame(frame);
+home(); route(); news(); if (!S.name && !dlg.open) welcome(); retour(); requestAnimationFrame(frame);
 if ('serviceWorker' in navigator) {
   // Nouvelle version installée : recharger, sinon anciens et nouveaux modules se mélangent. Jamais en pleine partie.
   if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { stale = true; if (!run && !dlg.open) location.reload(); });
