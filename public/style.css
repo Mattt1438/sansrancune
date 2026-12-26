@@ -61,6 +61,10 @@ h1{margin:0;font-size:clamp(28px,min(11.4vw,6.6dvh),54px);line-height:1;text-wra
 #boardMsg{margin:10px 4px 16px;text-align:center;color:var(--dim);font-size:15px;text-wrap:balance}
 #boardMsg:empty{margin:0 0 14px}
 
+#race{max-width:none;margin:0 0 14px;padding:10px 14px;border-radius:16px;background:var(--veil);font-size:14px;line-height:1.4;color:var(--dim);text-wrap:balance}
+#race b{display:block;color:var(--ink);font-size:15px}
+.crown{display:inline-block;width:1.15em;height:.9em;margin-right:.35em;vertical-align:-.06em}
+dialog .crown.big{display:block;width:84px;height:66px;margin:0 auto 12px;color:var(--accent)}
 .seg{display:flex;gap:4px;padding:4px;border-radius:18px;background:var(--veil)}
 .seg button{flex:1;min-height:44px;padding:0 8px;border-radius:14px;background:none;font-weight:700;font-size:15px;color:var(--dim)}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}

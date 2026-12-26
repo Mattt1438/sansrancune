@@ -1,6 +1,8 @@
 import { rng } from '../core.js';
+import { SEASONS, dayNum, numDay } from '../saisons.js';
+export { SEASONS, dayNum, numDay, seasonOf } from '../saisons.js';
 
-// Catalogue et calendrier. Un jeu sans `load` est annoncé mais pas encore jouable.
+// Catalogue. Le calendrier est dans saisons.js. Un jeu sans `load` est annoncé mais pas encore jouable.
 // pal : fond du jeu (bg), fond des écrans s'il doit être plus foncé (ui), encre (texte), accent (bouton) et son texte (on), mer/terre/sommets (planète).
 // perTry : nouvelle donne à chaque essai, la même pour tous (casse-têtes à solution). hand : 'tire', 'tient' ou 'tape', le geste que montre la main de départ.
 // direct : le premier toucher joue déjà le coup (sinon il ne fait que lancer un jeu de tape).
@@ -75,37 +77,12 @@ export const GAMES = {
 };
 for (const id in GAMES) GAMES[id].id = id;
 
-// Calendrier. Ne JAMAIS modifier une saison entamée : ajouter une saison datée plus tard.
-// Ainsi un téléphone pas encore à jour joue le même jeu que les autres, et l'historique ne bouge pas.
-export const SEASONS = [
-  { from: 20261221, games: ['lancer', 'essaim', 'trounoir', 'carrousel'] },
-  { from: 20261225, games: ['tremplin', 'golf', 'rover', 'goupilles', 'passerelle', 'tour', 'boulons', 'bouchon',
-    'penalty', 'sumo', 'alunissage', 'rempart', 'cascade', 'boule', 'fioles', 'triplette', 'curling',
-    'arc', 'fronde', 'lavage', 'peinture', 'echeveau', 'soute', 'aiguillage', 'fusion', 'balance'] },
-  // Listes en toutes lettres : ajouter un jeu à GAMES ne doit pas changer une saison entamée. Ordre choisi pour qu'un jeu revienne après 20 jours au moins.
-  { from: 20270120, games: ['sumo', 'bouchon', 'tour', 'goupilles', 'alunissage', 'lavage', 'lancer', 'penalty', 'rover', 'golf',
-    'fronde', 'curling', 'echeveau', 'essaim', 'boulons', 'fusion', 'aiguillage', 'cascade', 'triplette', 'tremplin',
-    'boule', 'arc', 'trounoir', 'peinture', 'fioles', 'passerelle', 'balance', 'soute', 'carrousel', 'rempart'] },
-];
-
-export const dayNum = d => Math.round(Date.UTC(Math.floor(d / 10000), Math.floor(d / 100) % 100 - 1, d % 100) / 864e5);
-export const numDay = n => { const d = new Date(n * 864e5); return d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate(); };
 export function gameOf(day) {
   const s = SEASONS.findLast(s => s.from <= day) || SEASONS[0], n = s.games.length;
   const i = Math.max(0, dayNum(day) - dayNum(s.from)), order = c => rng(s.from + c * 7919).shuffle(s.games);
   const c = Math.floor(i / n), o = order(c);
   if (c && n > 2 && o[0] === order(c - 1).at(-1)) [o[0], o[1]] = [o[1], o[0]];  // jamais deux jours de suite le même (le dernier ne bouge pas)
   return o[i % n];
-}
-// Une saison = un tour complet de la liste, chaque jeu une fois. left : jours qui restent après `day`.
-export function seasonOf(day) {
-  const d = Math.max(dayNum(day), dayNum(SEASONS[0].from)); let no = 0;
-  for (let i = 0; ; i++) {
-    const a = dayNum(SEASONS[i].from), n = SEASONS[i].games.length, z = SEASONS[i + 1] ? dayNum(SEASONS[i + 1].from) : Infinity;
-    if (d >= z) { no += Math.ceil((z - a) / n); continue; }
-    const c = Math.floor((d - a) / n), from = a + c * n, to = Math.min(from + n, z) - 1;
-    return { no: no + c + 1, from: numDay(from), to: numDay(to), total: to - from + 1, left: to - d };
-  }
 }
 // Pas encore dans une saison : à l'entraînement seulement.
 export const enEssai = id => !SEASONS.some(s => s.games.includes(id));

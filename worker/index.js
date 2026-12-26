@@ -1,4 +1,5 @@
 // API de Sans rancune. Les fichiers du jeu sont servis directement par Cloudflare ; seul /api/* passe ici.
+import { dayNum as jour, numDay, seasonOf } from '../public/saisons.js';
 import { allowed, beaten, publicKey, raw, remind, send } from './push.js';
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // sans I, O, 0, 1 : un code se dicte sans erreur
 const MAX_CREW = 50, GAME = /^[a-z]{2,20}$/, OPENING = 20261221;
@@ -113,7 +114,12 @@ async function route(req, env, path, ctx) {
     // `wins` : victoires des journées finies avant celle-ci. `last` : la dernière. ponytail: relit tous les scores, garder un total par joueur au-delà de quelques milliers de lignes.
     const wins = m[1].startsWith('records/') ? [] : (await q(`SELECT p.name, count(*) AS n, max(v.day) AS last, v.player = ?1 AS me FROM victoires v JOIN players p ON p.id = v.player
       WHERE v.day < ?2 GROUP BY v.player ORDER BY n DESC, last DESC LIMIT 100`, me, +m[1]).all()).results;
-    return { rows: results.map(r => ({ ...r, me: !!r.me })), votes: n, idea: n ? idea : null, wins: wins.map(w => ({ ...w, me: !!w.me })) };
+    if (m[1].startsWith('records/')) return { rows: results.map(r => ({ ...r, me: !!r.me })), votes: n, idea: n ? idea : null, wins: [] };
+    // Couronne : le plus de victoires pendant la saison d'avant, partagée en cas d'égalité. `race` : la course de la saison en cours.
+    const day = +m[1], s = seasonOf(day), old = s.no > 1 ? seasonOf(numDay(jour(s.from) - 1)) : { from: 0, to: 0 }, tally = (from, to, rang) => q(`SELECT p.name, w.n, w.player = ?1 AS me FROM (SELECT player, count(*) AS n, rank() OVER (ORDER BY count(*) DESC) AS rang FROM victoires WHERE day BETWEEN ?2 AND ?3 GROUP BY player) w
+      JOIN players p ON p.id = w.player WHERE w.rang <= ?4 ORDER BY w.n DESC, p.name LIMIT 100`, me, from, to, rang);
+    const [crown, race] = (await env.DB.batch([tally(old.from, old.to, 1), tally(s.from, day - 1, 100)])).map(r => r.results.map(w => ({ ...w, me: !!w.me })));
+    return { rows: results.map(r => ({ ...r, me: !!r.me })), votes: n, idea: n ? idea : null, wins: wins.map(w => ({ ...w, me: !!w.me })), crown, race };
   }
   // Boîte à idées. La règle du vote est dans la vue `idees`. ponytail: 50 idées au plus, paginer au-delà.
   if (key === 'GET /ideas') {

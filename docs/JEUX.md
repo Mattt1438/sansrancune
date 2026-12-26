@@ -7,7 +7,7 @@ On reprend des **genres**, jamais un jeu existant : pas de nom, de personnage, d
 ## Ajouter un jeu, du début à la fin
 
 1. **Le jeu** : `public/games/<id>.js`, selon le contrat plus bas. `<id>` en minuscules sans accent, définitif : les records y sont liés.
-2. **Le catalogue** : une entrée dans `GAMES` (`public/games/index.js`), avec nom, consigne, geste, palette et `load`. Ne pas toucher à `SEASONS` pour l'instant.
+2. **Le catalogue** : une entrée dans `GAMES` (`public/games/index.js`), avec nom, consigne, geste, palette et `load`. Ne pas toucher à `SEASONS` (`public/saisons.js`) pour l'instant.
 3. **Le cache** : ajouter `<id>` à la liste de `public/sw.js`, sinon le jeu ne marche pas hors ligne. Un test le vérifie.
 4. **Les robots** : `test/bots/<id>.mjs` (bon), `-moyen`, `-nul`, `-as`, et `<id>-robots.mjs` qui mesure les scores sans navigateur. Régler jusqu'à respecter la barre de qualité.
 5. **Les captures** : `node test/voir.mjs <id> --at 0,3,10,25,60`, en 390x844 puis en 360x640, avec le bon robot et le débutant. Les regarder vraiment.

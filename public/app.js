@@ -87,6 +87,23 @@ function drawPlanet(t) {
   c.restore();
 }
 
+/* ---------- Couronne : le plus de victoires de la saison d'avant. La règle est au serveur (/board/<jour>). ---------- */
+let kings = [];   // noms couronnés cette saison
+const crown = (cls = '') => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path'); s.setAttribute('viewBox', '0 0 28 22'); s.setAttribute('class', 'crown ' + cls); s.setAttribute('role', 'img'); s.setAttribute('aria-label', 'Couronne'); p.setAttribute('d', 'M2 5l6.5 5.5L14 1l5.5 9.5L26 5l-2.2 12H4.2zM4.2 18.8h19.6V22H4.2z'); p.setAttribute('fill', 'currentColor'); s.append(p); return s; };
+const named = (name, as = name) => kings.includes(name) ? [crown(), as] : [as];
+const tous = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' et ' + l.at(-1) : l[0];
+const wonOf = n => `${n} victoire${n > 1 ? 's' : ''}`;
+function race(list) {                      // la course à la prochaine couronne, sous le classement du jour
+  const s = seasonOf(day), top = list.filter((w, i) => i < 3 || w.me), r = $('race'); r.hidden = records || boardDay !== day; if (r.hidden) return;
+  r.replaceChildren(el('b', { textContent: `Couronne de la saison ${s.no}` }), (top.length ? top.map(w => `${w.me ? 'toi' : w.name} ${w.n}`).join(', ') : 'Aucune victoire pour l’instant') + `. Remise après le ${shortOf(s.to)}.`);
+}
+// Annoncée une fois à chaque joueur, à sa première ouverture de la nouvelle saison.
+function crowning(list) {
+  const no = seasonOf(day).no - 1; if (!no || S.crown >= no || !list.length || run || dlg.open || ranks.open) return;
+  S.crown = no; persist(); const me = list.some(w => w.me), others = list.filter(w => !w.me).map(w => w.name), n = wonOf(list[0].n), more = list.length > 1;
+  sheet(crown('big'), el('h2', { textContent: me ? 'À toi la couronne' : `La couronne va à ${tous(others)}` }), el('p', { textContent: `${me ? more ? `Partagée avec ${tous(others)} : ${n} chacun` : `${n[0].toUpperCase() + n.slice(1)}` : n[0].toUpperCase() + n.slice(1) + (more ? ' chacun' : '')} pendant la saison ${no}. ${me ? 'Elle reste à côté de ton nom toute la saison. Garde-la.' : 'Elle est à prendre à la fin de cette saison.'}` }), btn(me ? 'Merci, merci' : 'Compris', close));
+}
+
 /* ---------- Accueil ---------- */
 const DATE = new Intl.DateTimeFormat('fr-CA', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
 const SHORT = new Intl.DateTimeFormat('fr-CA', { day: 'numeric', month: 'long', timeZone: 'UTC' }), shortOf = d => SHORT.format(new Date(dayNum(d) * 864e5));
@@ -119,6 +136,7 @@ async function board() {
   const gid = S.days[boardDay]?.game || gameOf(boardDay), local = records ? ever(S, gid) : S.days[boardDay];
   const me = local && { name: S.name || 'Toi', me: !!S.name, game: gid, ...local, ...(records && Object.values(S.days).filter(r => r.game === gid).reduce((a, r) => ({ tries: a.tries + r.tries, time: a.time + r.time }), { tries: 0, time: 0 })) };
   $('boardT').replaceChildren(...records ? [GAMES[gid].name, el('small', { textContent: 'Records de tous les temps' })] : [n === 0 ? 'Aujourd’hui' : n === 1 ? 'Hier' : shortOf(boardDay), el('small', { textContent: GAMES[gid].name })]);
+  if (!now) $('race').hidden = true;
   $('modeDay').setAttribute('aria-pressed', !records); $('modeAll').setAttribute('aria-pressed', records);
   $('dayNext').disabled = n === 0; $('dayPrev').disabled = boardDay <= SEASONS[0].from;
   const show = (rows, msg) => { $('rows').replaceChildren(...rows.map(rowOf)); $('boardMsg').textContent = msg; };
@@ -126,8 +144,8 @@ async function board() {
   show(me ? [me] : [], me || !S.name ? '' : 'Chargement…');
   if (!S.name) return;
   try {
-    await sync(); let { rows, votes, wins } = await api('GET', `/board/${records ? 'records/' + gid : boardDay}`), msg = ''; if (id !== boardReq) return;
-    badge(votes); if (now) victories(wins || []);
+    await sync(); let { rows, votes, wins, crown: rois = [], race: course = [] } = await api('GET', `/board/${records ? 'records/' + gid : boardDay}`), msg = ''; if (id !== boardReq) return;
+    badge(votes); if (now) { kings = rois.map(w => w.name); victories(wins || []); race(course); crowning(rois); }
     if (me && !S.days[boardDay]?.sent && !records) { if (!rows.some(r => r.me)) rows = [me, ...rows].sort((a, b) => b.best - a.best); msg = 'Ton score n’est pas encore parti. Vérifie la date de ton téléphone.'; }
     else if (!rows.length) msg = n || records ? 'Personne n’a joué ce jour-là.' : 'Personne n’a encore joué. À toi l’honneur.';
     show(rows, msg); if (now) $('teaser').textContent = teaser(rows);
@@ -137,7 +155,7 @@ async function board() {
 function victories(list) {
   const w = list.find(v => v.last === numDay(dayNum(day) - 1));
   $('wins').hidden = !list.length;
-  $('wins').replaceChildren(...w ? [el('b', { textContent: w.me ? 'Tu as gagné hier' : `${w.name} a gagné hier` })] : [], el('span', { textContent: 'Victoires : ' + list.filter((v, i) => i < 3 || v.me).map(v => `${v.me ? 'toi' : v.name} ${v.n}`).join(', ') }));
+  $('wins').replaceChildren(...w ? [el('b', { textContent: w.me ? 'Tu as gagné hier' : `${w.name} a gagné hier` })] : [], el('span', {}, 'Victoires : ', ...list.filter((v, i) => i < 3 || v.me).flatMap((v, i) => [i ? ', ' : '', ...named(v.name, `${v.me ? 'toi' : v.name} ${v.n}`)])));
 }
 // Une ligne sur l'accueil : où tu en es aujourd'hui.
 function teaser(rows) {
@@ -148,7 +166,7 @@ function teaser(rows) {
 }
 function rowOf(r, i) {
   const g = GAMES[r.game] || game;
-  return el('li', { className: r.me ? 'me' : '' }, el('span', { className: 'rk', textContent: i + 1 }), el('span', { className: 'nm', textContent: r.name }), el('span', { className: 'bs', textContent: val(r.best, g) }),
+  return el('li', { className: r.me ? 'me' : '' }, el('span', { className: 'rk', textContent: i + 1 }), el('span', { className: 'nm' }, ...named(r.name)), el('span', { className: 'bs', textContent: val(r.best, g) }),
     el('span', { className: 'dt', textContent: `${r.day ? 'Le ' + shortOf(r.day) : '1er essai ' + val(r.first, g)}, ${r.tries} essai${r.tries > 1 ? 's' : ''}, ${clock(r.time)}` }));
 }
 
@@ -198,15 +216,15 @@ function welcome() {
 // Une ligne par nouveauté, la plus récente en haut : [VERSION qui l'apporte, titre, explication]. Qui a sauté des versions voit tout ce qu'il a manqué.
 const NEWS = [
   [11, 'Deux jeux à essayer', 'Chamboule-tout et Slalom géant sont dans « S’entraîner », hors classement. Joue, puis donne ton avis.'],
-  [11, 'La saison en cours', 'Une saison, c’est un tour de tous les jeux. L’accueil montre combien il en reste.'],
+  [11, 'La couronne', 'Une saison, c’est un tour de tous les jeux, et l’accueil montre combien il en reste. Qui a le plus de victoires à la fin porte la couronne toute la saison suivante.'],
   [10, 'Les victoires', 'Le meilleur score de la journée donne une victoire. L’accueil montre qui a gagné hier et le total de chacun. Touche la ligne pour voir le classement d’hier.'],
   [9, 'Ta place en fin de partie', 'Après chaque partie, tu vois ton rang et ce qu’il te manque pour passer devant. S’il y a une idée à voter, elle est là aussi.'],
   [8, 'La boîte à idées', 'Propose un jeu ou un changement. Les autres ont 3 jours pour voter et commenter. Touche la bulle en haut de l’accueil.'],
 ];
 function news() {
   const fresh = NEWS.filter(([v]) => v > S.news); if (!fresh.length || dlg.open) return;
-  S.news = NEWS[0][0]; persist(); if (!S.name) return;   // un nouveau joueur n'a rien manqué
-  sheet(el('h2', { textContent: 'Quoi de neuf' }), el('ul', { className: 'how' }, ...fresh.map(([, a, b]) => el('li', {}, el('b', { textContent: a }), b))), btn('Compris', close));
+  S.news = NEWS[0][0]; if (!S.name) S.crown = seasonOf(day).no - 1; persist(); if (!S.name) return;   // un nouveau joueur n'a rien manqué
+  sheet(el('h2', { textContent: 'Quoi de neuf' }), el('ul', { className: 'how' }, ...fresh.map(([, a, b]) => el('li', {}, el('b', { textContent: a }), b))), btn('Compris', () => { close(); board(); }));
 }
 
 /* ---------- Avis : sur un jeu, une idée, un bug ---------- */
