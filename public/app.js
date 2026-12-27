@@ -9,7 +9,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const S = load(); Snd.muted = S.muted;
 const persist = () => save(S);
-const VERSION = '21';
+const VERSION = '22';
 const TAB = Math.random();               // distingue les onglets ouverts en même temps
 let day = today(), game = GAMES[gameOf(day)], boardDay = day, vue = 'jour', records = false;   // vue : jour, saison ou records
 const val = (n, g = game) => nf(n) + (g.unit ? ' ' + g.unit : '');   // espace insécable
@@ -324,10 +324,10 @@ function welcome() {
 /* ---------- Quoi de neuf : montré une fois à chaque joueur après une mise à jour ---------- */
 // Une ligne par nouveauté, la plus récente en haut : [VERSION qui l'apporte, titre, explication]. Qui a sauté des versions voit tout ce qu'il a manqué.
 const NEWS = [
-  [21, 'Une saison de 30 jours, aux points', 'Du 21 décembre au 19 janvier, et tes journées déjà jouées comptent. 5 points au premier, 3 au deuxième, 2 au troisième, 1 aux autres : tout est dans l’onglet « Saison » du classement.'],
-  [21, 'Nargue à tes risques', 'Quand tu mènes, ta grimace nargue tout le monde. Choisis-la dans le classement. Et qui te détrône te lance une tarte, un ballon d’eau, Octave ou un bouquet pas très net.'],
-  [21, 'Neuf jeux à essayer', 'Hockey, basket, course, pêche, fanfare, labyrinthe et trois autres sont dans « S’entraîner », hors classement.'],
-  [21, 'Ce jeu te plaît ?', 'Un pouce en fin de partie, et c’est noté. Les jeux les plus aimés reviendront, les autres céderont leur place.'],
+  [22, 'Une saison de 30 jours, aux points', 'Du 21 décembre au 19 janvier, et tes journées déjà jouées comptent. 5 points au premier, 3 au deuxième, 2 au troisième, 1 aux autres : tout est dans l’onglet « Saison » du classement.'],
+  [22, 'Nargue à tes risques', 'Quand tu mènes, ta grimace nargue tout le monde. Choisis-la dans le classement. Et qui te détrône te lance une tarte, un ballon d’eau, Octave ou un bouquet pas très net.'],
+  [22, 'Dix jeux à essayer', 'Commence par « La grande évasion » : cours, saute, roule, Octave est derrière. Hockey, basket, course, labyrinthe et les autres sont aussi dans « S’entraîner », hors classement.'],
+  [22, 'Ce jeu te plaît ?', 'Un pouce en fin de partie, et c’est noté. Les jeux les plus aimés reviendront, les autres céderont leur place.'],
   [11, 'Deux jeux à essayer', 'Chamboule-tout et Slalom géant sont dans « S’entraîner », hors classement. Joue, puis donne ton avis.'],
   [11, 'La couronne', 'Une saison, c’est un tour de tous les jeux, et l’accueil montre combien il en reste. Qui a le plus de victoires à la fin porte la couronne toute la saison suivante.'],
   [10, 'Les victoires', 'Le meilleur score de la journée donne une victoire. L’accueil montre qui a gagné hier et le total de chacun. Touche la ligne pour voir le classement d’hier.'],
