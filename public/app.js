@@ -9,7 +9,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const S = load(); Snd.muted = S.muted;
 const persist = () => save(S);
-const VERSION = '19';
+const VERSION = '20';
 const TAB = Math.random();               // distingue les onglets ouverts en même temps
 let day = today(), game = GAMES[gameOf(day)], boardDay = day, vue = 'jour', records = false;   // vue : jour, saison ou records
 const val = (n, g = game) => nf(n) + (g.unit ? ' ' + g.unit : '');   // espace insécable
@@ -312,6 +312,7 @@ function welcome() {
 /* ---------- Quoi de neuf : montré une fois à chaque joueur après une mise à jour ---------- */
 // Une ligne par nouveauté, la plus récente en haut : [VERSION qui l'apporte, titre, explication]. Qui a sauté des versions voit tout ce qu'il a manqué.
 const NEWS = [
+  [20, 'Tourneboule est à l’essai', 'Fais tourner le labyrinthe, Pépin tombe d’anneau en anneau. Tu le trouves dans « S’entraîner » : dis-nous d’un pouce s’il mérite une saison.'],
   [19, 'Ce jeu te plaît ?', 'Un pouce en fin de partie, et c’est noté. Les jeux les plus aimés reviendront aux saisons suivantes, les autres céderont leur place.'],
   [18, 'Une saison de 30 jours', 'La saison 1 part maintenant du 21 décembre. Tes quatre premières journées s’ajoutent à tes points.'],
   [17, 'Des points dès maintenant', 'La saison 1 se joue aux points, et tes journées déjà jouées sont comptées. 5 points au premier, 3 au deuxième, 2 au troisième, 1 aux autres. Regarde l’onglet « Saison » du classement.'],

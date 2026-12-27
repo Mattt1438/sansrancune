@@ -50,6 +50,8 @@ export const GAMES = {
   dalles: { name: 'Chemin de lune', family: 'Casse-tête', rule: 'Retiens le chemin, puis refais-le.', gesture: 'tape', direct: true, perTry: true,
     pal: { bg: '#43281e', ink: '#ffffff', accent: '#7df0c8', on: '#06302a', land: '#c99a6b', sea: '#291b14', high: '#fff0d2' }, load: () => import('./dalles.js') },
   // Pub : ceux qu'on voit dans les pubs, mais pour vrai
+  tourneboule: { name: 'Tourneboule', family: 'Arcade', rule: 'Tourne le labyrinthe, fais tomber Pépin dehors.', gesture: 'glisse',
+    pal: { bg: '#1d4d3b', ink: '#ffffff', accent: '#ffd166', on: '#332200', land: '#9fe8b4', sea: '#143629', high: '#e9ffd9' }, load: () => import('./tourneboule.js') },
   essaim: { name: 'Essaim', family: 'Pub', rule: 'Glisse, fais grossir l’essaim, évite les scies.', gesture: 'glisse',
     pal: { ui: '#087376', bg: '#0fa3a3', ink: '#ffffff', accent: '#ffd23f', on: '#3a2500', land: '#ffd23f', sea: '#0b7285', high: '#fff3c4' }, load: () => import('./essaim.js') },
   trounoir: { name: 'Trou noir', family: 'Pub', rule: 'Glisse et avale tout, sauf les mines.', gesture: 'glisse',
