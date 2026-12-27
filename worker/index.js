@@ -1,5 +1,5 @@
 // API de Sans rancune. Les fichiers du jeu sont servis directement par Cloudflare ; seul /api/* passe ici.
-import { GRIMACES } from '../public/grimaces.js';
+import { GRIMACES, PROJECTILES } from '../public/grimaces.js';
 import { auxPoints, bilan, couronne, prix, ptsOf } from '../public/points.js';
 import { dayNum as jour, numDay, seasonOf } from '../public/saisons.js';
 import { allowed, beaten, publicKey, raw, remind, send } from './push.js';
@@ -78,10 +78,15 @@ async function route(req, env, path, ctx) {
     await env.DB.batch(l.map(([g, up]) => q('INSERT INTO gouts (player, game, up) VALUES (?, ?, ?) ON CONFLICT (player, game) DO UPDATE SET up = excluded.up, created = unixepoch()', me, g, +up))); return { ok: true };
   }
 
-  // Narguer : la grimace du meneur, et la tarte reçue, marquée une fois vue.
+  // Narguer : la grimace du meneur, ce qu'on lui lance, et ce qu'on a reçu, marqué une fois vu.
   if (key === 'PUT /grimace') {
     const { grimace } = await body(req); if (typeof grimace !== 'string' || !Object.hasOwn(GRIMACES, grimace)) throw new Refus(400, 'Grimace inconnue.');
     await q('UPDATE players SET grimace = ? WHERE id = ?', grimace, me).run(); return { ok: true };
+  }
+  // Le score part avant le choix : la ligne existe déjà (une tarte), on dit seulement ce qui vole. Trop tard si le détrôné l'a déjà vue.
+  if (key === 'PUT /tarte') {
+    const { day, quoi } = await body(req); if (typeof quoi !== 'string' || !Object.hasOwn(PROJECTILES, quoi) || !Number.isInteger(day)) throw new Refus(400, 'Projectile inconnu.');
+    await q('UPDATE tartes SET quoi = ?1 WHERE seen = 0 AND id = (SELECT max(id) FROM tartes WHERE player = ?2 AND day = ?3)', quoi, me, day).run(); return { ok: true };
   }
   if (key === 'DELETE /tarte') { await q('UPDATE tartes SET seen = 1 WHERE victim = ? AND seen = 0', me).run(); return { ok: true }; }
 
@@ -145,7 +150,7 @@ async function route(req, env, path, ctx) {
     const day = +m[1], s = seasonOf(day), old = s.no > 1 ? seasonOf(numDay(jour(s.from) - 1)) : null, court = l => l.map(p => ({ name: p.name, n: p.n, me: p.player === me }));
     const [avant, encours] = await Promise.all([old ? rangs(q, old) : [], rangs(q, s)]), crown = old ? court(couronne(bilan(avant, old))) : [], race = court(bilan(encours, s, day - 1).filter(p => p.n));
     const gagnes = old && auxPoints(old) && crown.length ? prix(avant, (await q('SELECT victim AS player, count(*) AS n FROM tartes WHERE day BETWEEN ? AND ? GROUP BY victim', old.from, old.to).all()).results, { ...old, mi: numDay(jour(old.from) + (old.total >> 1) - 1) }).map(p => ({ id: p.id, n: p.n, qui: court(p.qui) })) : [];
-    const tarte = await q('SELECT p.name FROM tartes t JOIN players p ON p.id = t.player WHERE t.victim = ? AND t.day = ? AND t.seen = 0 ORDER BY t.id DESC LIMIT 1', me, day).first();
+    const tarte = await q('SELECT p.name, t.quoi FROM tartes t JOIN players p ON p.id = t.player WHERE t.victim = ? AND t.day = ? AND t.seen = 0 ORDER BY t.id DESC LIMIT 1', me, day).first();
     return { rows: results.map(r => ({ ...r, me: !!r.me })), votes: n, idea: n ? idea : null, wins: wins.map(w => ({ ...w, me: !!w.me })), crown, race, tarte, prix: gagnes };
   }
   // Classement de la saison en cours. `move` : places gagnées hier. `auj` : points de la journée en cours, provisoires.

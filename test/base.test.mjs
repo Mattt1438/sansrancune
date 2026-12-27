@@ -252,7 +252,11 @@ test('API', { skip: !API }, async t => {
   assert.equal((await call(m1, 'PUT', '/grimace', { grimace: 'boxeur' })).ok, true); for (const bad of ['zut', 'toString', 3, null]) assert.equal((await call(m1, 'PUT', '/grimace', { grimace: bad })).status, 400);
   await joue(m1, 1); assert.equal((await call(m1, 'GET', `/board/${day}`)).rows[0].grimace, 'boxeur'); assert.equal((await call(m1, 'GET', '/me')).grimace, 'boxeur');
   assert.deepEqual((await joue(m2, 2)).tarte, { day, name: 'Moi ' + u, grimace: 'boxeur' }); assert.equal((await joue(m2, 3)).tarte, null);   // déjà en tête : pas de deuxième tarte
-  assert.deepEqual(await tarte(m1), { name: 'Lui ' + u }); assert.equal(await tarte(m2), null);
+  assert.deepEqual(await tarte(m1), { name: 'Lui ' + u, quoi: 'tarte' }); assert.equal(await tarte(m2), null);
+  // Le lanceur choisit ensuite : seul son dernier lancer change, et plus rien une fois vu
+  for (const quoi of ['zut', 'toString', 3, null]) assert.equal((await call(m2, 'PUT', '/tarte', { day, quoi })).status, 400); assert.equal((await call(m2, 'PUT', '/tarte', { quoi: 'octave' })).status, 400);
+  await call(m1, 'PUT', '/tarte', { day, quoi: 'ballon' }); assert.equal((await tarte(m1)).quoi, 'tarte');
+  assert.equal((await call(m2, 'PUT', '/tarte', { day, quoi: 'octave' })).ok, true); assert.deepEqual(await tarte(m1), { name: 'Lui ' + u, quoi: 'octave' });
   await call(m1, 'DELETE', '/tarte'); assert.equal(await tarte(m1), null);
-  await joue(m1, 4); assert.ok(await tarte(m2)); await joue(m2, 5); assert.equal(await tarte(m2), null);   // vengé avant de l'avoir vue : elle disparaît
+  await joue(m1, 4); assert.equal((await tarte(m2)).quoi, 'tarte'); await joue(m2, 5); assert.equal(await tarte(m2), null);   // vengé avant de l'avoir vue : elle disparaît
 });

@@ -1,7 +1,7 @@
 import { W, H, STEP, TAU, clamp, lerp, nf, rng, light, dark, fbm, label, Snd, Fx, vib } from './core.js';
 import { GAMES, SEASONS, gameOf, seasonOf, enEssai, seedOf, dayNum, numDay } from './games/index.js';
-import { GRIMACES } from './grimaces.js';
-import { grimace, entarte, combi, VOL } from './narguer.js';
+import { GRIMACES, PROJECTILES } from './grimaces.js';
+import { grimace, frappe, projectile, combi, CHOC } from './narguer.js';
 import { BAREME, JOUE, OUBLI, auxPoints, garde } from './points.js';
 import { load, save, record, ever, place, today, clock } from './store.js';
 
@@ -9,7 +9,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const S = load(); Snd.muted = S.muted;
 const persist = () => save(S);
-const VERSION = '20';
+const VERSION = '21';
 const TAB = Math.random();               // distingue les onglets ouverts en même temps
 let day = today(), game = GAMES[gameOf(day)], boardDay = day, vue = 'jour', records = false;   // vue : jour, saison ou records
 const val = (n, g = game) => nf(n) + (g.unit ? ' ' + g.unit : '');   // espace insécable
@@ -100,33 +100,45 @@ function drawPlanet(t) {
   c.restore();
 }
 
-/* ---------- Narguer : le meneur montre sa grimace. Qui le détrône lui lance une tarte. ---------- */
-let meneur = null, proie = null;         // proie : { day, name, grimace }, le meneur que je viens de détrôner, pas encore entarté
+/* ---------- Narguer : le meneur montre sa grimace. Qui le détrône choisit ce qu'il lui lance. ---------- */
+let meneur = null, proie = null;         // proie : { day, name, grimace }, le meneur que je viens de détrôner, qui n'a encore rien reçu
 const seul = matchMedia('(prefers-reduced-motion: reduce)').matches;
-// Une petite scène animée tant qu'elle est affichée. `u()` : secondes depuis le lancer de la tarte, négatif sinon.
-function scene(name, id, { u = () => -1, large = 1.8 } = {}) {
+// Une petite scène animée tant qu'elle est affichée. `u()` : secondes depuis le lancer, négatif sinon. `quoi()` : ce qui vole.
+function scene(name, id, { u = () => -1, quoi = () => 'tarte', large = 1.8 } = {}) {
   const v = el('canvas', { className: 'pepin', width: 330 * large, height: 330 }), c = v.getContext('2d'), k = 330 / 62, suit = combi(name); v.setAttribute('aria-hidden', 'true');
   const draw = n => {
     const t = seul ? 0.9 : n / 1000, q = u(); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, v.width, v.height); c.setTransform(k, 0, 0, k, v.width / 2, 35 * k);
-    c.fillStyle = 'rgba(20,10,46,.28)'; c.beginPath(); c.ellipse(1, 23.5, 17, 3.2, 0, 0, TAU); c.fill(); if (q < 0) grimace(c, id(), t, suit); else entarte(c, id(), t, seul ? 3 : q, suit);
+    c.fillStyle = 'rgba(20,10,46,.28)'; c.beginPath(); c.ellipse(1, 23.5, 17, 3.2, 0, 0, TAU); c.fill(); if (q < 0) grimace(c, id(), t, suit); else frappe(c, quoi(), id(), t, seul ? CHOC[quoi()] + 2.5 : q, suit);
   };
   draw(performance.now()); requestAnimationFrame(function f(n) { if (!v.isConnected) return; draw(n); requestAnimationFrame(f); }); return v;
 }
 const moi = () => S.grimace || 'langue';
-function splash() { Snd.noise(0.3, { v: 0.22, f: 900, to: 300 }); Snd.thud(0.3); vib([20, 30, 40]); }
-// La proie se touche pour recevoir la tarte ; puis `fini` met ma grimace à sa place.
+const IMPACT = {
+  tarte() { Snd.noise(0.3, { v: 0.22, f: 900, to: 300 }); Snd.thud(0.3); },
+  ballon() { Snd.tone(900, 0.06, { type: 'square', v: 0.09, to: 200 }); Snd.noise(0.55, { v: 0.24, f: 2600, to: 420 }); for (const i of [0, 1, 2]) Snd.tone(620 - i * 90, 0.1, { v: 0.07, to: 1150, at: 0.4 + i * 0.13 }); },
+  octave() { Snd.thud(0.36); Snd.tone(190, 0.3, { type: 'triangle', v: 0.15, to: 420 }); Snd.tone(420, 0.24, { type: 'triangle', v: 0.1, to: 230, at: 0.3 }); },
+  bouquet() { Snd.noise(0.6, { v: 0.32, f: 1500, to: 90 }); Snd.thud(0.45); [7, 9, 11].forEach((n, i) => Snd.note(n, { at: 0.35 + i * 0.09, v: 0.06 })); },
+};
+function impact(quoi) { IMPACT[quoi](); vib([20, 30, 40]); }
+function envol(quoi) { if (quoi === 'octave') Snd.tone(1100, 0.45, { v: 0.07, to: 260 }); else Snd.noise(0.25, { v: 0.06, f: 500, to: 1600 }); if (quoi === 'bouquet') [4, 6, 8].forEach((n, i) => Snd.note(n, { at: 0.5 + i * 0.16, v: 0.07 })); }
+const icone = quoi => { const v = el('canvas', { width: 180, height: 150 }), c = v.getContext('2d'); v.setAttribute('aria-hidden', 'true'); c.translate(90, 75); c.scale(4, 4); projectile(c, quoi, 0, { tarte: 4, ballon: 1, octave: -1, bouquet: 1.5 }[quoi], quoi === 'bouquet' ? 0.15 : 0, 1, 1); return v; };
+// Un toucher sur un projectile, et il part ; puis `fini` met ma grimace à la place de la proie.
 function lancer(p, fini) {
-  let t0 = 0; const say = el('p', { className: 'place', role: 'status', textContent: `Tu détrônes ${p.name}. Touche sa grimace !` });
-  const b = el('button', { type: 'button', className: 'cible', ariaLabel: `Entarter ${p.name}`, onclick: () => {
-    if (t0) return; t0 = performance.now(); if (proie === p) proie = null; Snd.ensure(); Snd.noise(0.25, { v: 0.06, f: 500, to: 1600 });
-    setTimeout(() => { splash(); say.textContent = `Sans rancune, ${p.name} !`; }, seul ? 0 : VOL * 1000); setTimeout(() => { if (b.isConnected) fini(); }, 3600);
-  } }, scene(p.name, () => p.grimace, { u: () => t0 ? (performance.now() - t0) / 1000 : -1 }));
-  return [b, say];
+  let t0 = 0, quoi = 'tarte'; const say = el('p', { className: 'place', role: 'status', textContent: `Tu détrônes ${p.name}. Tu lui lances quoi ?` });
+  const cible = scene(p.name, () => p.grimace, { u: () => t0 ? (performance.now() - t0) / 1000 : -1, quoi: () => quoi });
+  const choix = el('div', { className: 'projectiles', role: 'group', ariaLabel: `Lancer à ${p.name}` }, ...Object.entries(PROJECTILES).map(([id, nom]) => el('button', { type: 'button', onclick: () => {
+    if (t0) return; t0 = performance.now(); quoi = id; if (proie === p) proie = null; choix.inert = true; say.style.minHeight = say.offsetHeight + 'px'; choix.classList.add('parti'); Snd.ensure(); envol(id);
+    if (id !== 'tarte') api('PUT', '/tarte', { day: p.day, quoi: id }).catch(() => {});   // sans réseau, il recevra une tarte : elle est déjà enregistrée
+    setTimeout(() => { impact(id); say.textContent = `Sans rancune, ${p.name} !`; }, seul ? 0 : CHOC[id] * 1000); setTimeout(() => { if (cible.isConnected) fini(); }, CHOC[id] * 1000 + 3200);
+  } }, icone(id), nom)));
+  return [cible, say, choix];
 }
-// Le détrôné découvre sa tarte à l'ouverture de l'app : une seule, et le serveur l'oublie.
-function entarteMoi(name) {
-  const t0 = performance.now() + 700; if (!seul) setTimeout(() => { if (dlg.open) splash(); }, 700 + VOL * 1000);
-  sheet(scene(S.name, moi, { u: () => (performance.now() - t0) / 1000 }), el('h2', { textContent: `${name} t’a lancé une tarte` }), el('p', { textContent: 'Ta première place vient de partir avec la crème.' }),
+// Le détrôné découvre ce qu'il a reçu à l'ouverture de l'app : une seule fois, et le serveur l'oublie.
+const RECU = { tarte: ['t’a lancé une tarte', 'Ta première place vient de partir avec la crème.'], ballon: ['t’a lancé un ballon d’eau', 'Ta première place vient de tomber à l’eau.'], octave: ['t’a lancé Octave', 'Ta première place est entre ses tentacules.'], bouquet: ['t’offre des fleurs', 'Tu y as cru. Ta première place vient d’exploser.'] };
+function entarteMoi({ name, quoi }) {
+  if (!RECU[quoi]) quoi = 'tarte'; const t0 = performance.now() + 700, chute = el('p', { className: 'chute', textContent: RECU[quoi][1] }), choc = 700 + CHOC[quoi] * 1000;
+  if (!seul) { chute.style.animationDelay = choc + 'ms'; setTimeout(() => { if (chute.isConnected && dlg.open) impact(quoi); }, choc); }   // la phrase attend l'impact
+  sheet(scene(S.name, moi, { u: () => (performance.now() - t0) / 1000, quoi: () => quoi }), el('h2', { textContent: `${name} ${RECU[quoi][0]}` }), chute,
     el('div', { className: 'stack' }, btn('Me venger', () => start()), btn('Sans rancune', close, 'link')));
   api('DELETE', '/tarte').catch(() => {});
 }
@@ -138,7 +150,7 @@ function choisir(back) {
       const old = S.grimace; err.textContent = ''; mark(id); try { await api('PUT', '/grimace', { grimace: id }); S.grimace = id; persist(); } catch (x) { mark(old || 'langue'); err.textContent = x.status ? x.message : 'Pas de réseau. Réessaie dans un instant.'; }
     } }, scene(S.name, () => id, { large: 1.2 }), nom); b.dataset.id = id; return b;
   })), mark = id => { for (const b of list.children) b.setAttribute('aria-pressed', b.dataset.id === id); };
-  mark(moi()); sheet(el('h2', { textContent: 'Ta grimace' }), el('p', { textContent: 'Tout le monde la voit quand tu mènes. Qui te bat lui lance une tarte.' }), list, err, btn('C’est bon', back));
+  mark(moi()); sheet(el('h2', { textContent: 'Ta grimace' }), el('p', { textContent: 'Tout le monde la voit quand tu mènes. Mais qui te bat peut lui lancer une tarte, ou pire.' }), list, err, btn('C’est bon', back));
 }
 
 /* ---------- Couronne : le plus de points de la saison d'avant. La règle est au serveur (/board/<jour>). ---------- */
@@ -152,7 +164,7 @@ function race(list) {                      // la course à la prochaine couronne
   r.replaceChildren(el('b', { textContent: `Couronne de la saison ${s.no}` }), (top.length ? top.map(w => `${w.me ? 'toi' : w.name} ${w.n}`).join(', ') : `Aucun${auxPoints(s) ? ' point' : 'e victoire'} pour l’instant`) + `. Remise après le ${shortOf(s.to)}.`, el('u', { textContent: 'Voir la saison' }));
 }
 // Annoncée une fois à chaque joueur, à sa première ouverture de la nouvelle saison. S.crown : premier jour de la dernière saison annoncée.
-const PRIX = { entarte: ['Le plus de tartes reçues', n => `${n} tarte${n > 1 ? 's' : ''}`], remontee: ['La plus belle remontée', n => `${n} place${n > 1 ? 's' : ''} depuis la mi-saison`], casse: ['L’as des casse-têtes', n => `${n} point${n > 1 ? 's' : ''}`] };
+const PRIX = { entarte: ['La cible préférée', n => `${n} projectile${n > 1 ? 's' : ''} en pleine visière`], remontee: ['La plus belle remontée', n => `${n} place${n > 1 ? 's' : ''} depuis la mi-saison`], casse: ['L’as des casse-têtes', n => `${n} point${n > 1 ? 's' : ''}`] };
 function crowning(list, gagnes = []) {
   const { no: cur, from } = seasonOf(day), no = cur - 1; if (no < 1 || S.crown >= from || !list.length || run || dlg.open || ranks.open) return;
   S.crown = from; persist(); const me = list.some(w => w.me), others = list.filter(w => !w.me).map(w => w.name), n = unit(list[0].n, { no }), more = list.length > 1;
@@ -183,7 +195,7 @@ function aide() {
   const s = seasonOf(day), li = (a, b) => el('li', {}, el('b', { textContent: a }), b), sum = mine.reduce((t, d) => t + (d.compte ? d.pts : 0), 0);
   const regles = [el('ul', { className: 'bareme' }, ...[...BAREME, JOUE].map((n, i) => el('li', {}, el('b', { textContent: n }), ['1er', '2e', '3e', 'Les autres'][i]))),
     el('ul', { className: 'how' }, li('Chaque journée rapporte', 'Ta place au classement du jour donne tes points. Si personne d’autre ne joue, tu en as 1.'), li(`Tes ${OUBLI} pires journées s’effacent`, `Seules tes ${garde(s)} meilleures comptent. Une journée ratée vaut 0, donc tu peux t’absenter ${OUBLI} jours sans rien perdre.`),
-      li('La finale compte double', `Le dernier jour de la saison : ${[...BAREME, JOUE].map(n => n * 2).join(', ')} points.`), li('Le plus de points gagne la couronne', 'À égalité, le plus de victoires l’emporte. Encore à égalité, elle se partage.'), li('Trois autres prix', 'Le plus de tartes reçues, le plus de places gagnées depuis la mi-saison, et le plus de points aux casse-têtes.'))];
+      li('La finale compte double', `Le dernier jour de la saison : ${[...BAREME, JOUE].map(n => n * 2).join(', ')} points.`), li('Le plus de points gagne la couronne', 'À égalité, le plus de victoires l’emporte. Encore à égalité, elle se partage.'), li('Trois autres prix', 'Le plus de projectiles reçus, le plus de places gagnées depuis la mi-saison, et le plus de points aux casse-têtes.'))];
   const moi = mine.length ? [el('details', { className: 'addition' }, el('summary', {}, 'Ton addition', el('b', { textContent: unit(sum, s) })), el('ul', { className: 'compte' }, ...mine.map(d => el('li', { className: d.compte ? '' : 'non' }, `${shortOf(d.day)}, ${GAMES[d.game]?.name || d.game} : ${d.n > 1 ? `${d.rang}${d.rang > 1 ? 'e' : 'er'} sur ${d.n}` : 'personne d’autre'}${d.day === s.to ? ', finale' : ''}`, el('b', { textContent: `+${d.pts}` }))), el('li', { className: 'total' }, 'Total', el('b', { textContent: unit(sum, s) }))),
     mine.some(d => !d.compte) ? el('p', { className: 'note', textContent: 'Les journées barrées sont tes moins bonnes : elles ne comptent pas.' }) : '')] : [];
   sheet(el('h2', { textContent: 'Comment on compte', tabIndex: -1, autofocus: true }), regles[0], ...moi, regles[1], btn('Compris', close));
@@ -235,7 +247,7 @@ async function board() {
     badge(votes); if (now) { kings = rois.map(w => w.name); victories(wins || []); race(course); crowning(rois, gagnes); }
     if (me && !S.days[boardDay]?.sent && !records) { if (!rows.some(r => r.me)) rows = [me, ...rows].sort((a, b) => b.best - a.best); msg = 'Ton score n’est pas encore parti. Vérifie la date de ton téléphone.'; }
     else if (!rows.length) msg = n || records ? 'Personne n’a joué ce jour-là.' : 'Personne n’a encore joué. À toi l’honneur.';
-    show(rows, msg); if (now) { $('teaser').textContent = teaser(rows); meneur = rows.length > 1 ? rows[0] : null; const libre = !run && !dlg.open && !ranks.open; if (tarte && libre) entarteMoi(tarte.name); else if (proie && libre) { const p = proie; proie = null; if (p.day === day) detrone(p); } }
+    show(rows, msg); if (now) { $('teaser').textContent = teaser(rows); meneur = rows.length > 1 ? rows[0] : null; const libre = !run && !dlg.open && !ranks.open; if (tarte && libre) entarteMoi(tarte); else if (proie && libre) { const p = proie; proie = null; if (p.day === day) detrone(p); } }
   } catch (e) { if (id === boardReq) show(me ? [me] : [], navigator.onLine && e.status ? e.message : 'Hors ligne. Ton score partira au retour du réseau.'); }
 }
 // Le gagnant d'hier, puis les trois premiers au total, et toi.
@@ -312,14 +324,10 @@ function welcome() {
 /* ---------- Quoi de neuf : montré une fois à chaque joueur après une mise à jour ---------- */
 // Une ligne par nouveauté, la plus récente en haut : [VERSION qui l'apporte, titre, explication]. Qui a sauté des versions voit tout ce qu'il a manqué.
 const NEWS = [
-  [20, 'Tourneboule est à l’essai', 'Fais tourner le labyrinthe, Pépin tombe d’anneau en anneau. Tu le trouves dans « S’entraîner » : dis-nous d’un pouce s’il mérite une saison.'],
-  [19, 'Ce jeu te plaît ?', 'Un pouce en fin de partie, et c’est noté. Les jeux les plus aimés reviendront aux saisons suivantes, les autres céderont leur place.'],
-  [18, 'Une saison de 30 jours', 'La saison 1 part maintenant du 21 décembre. Tes quatre premières journées s’ajoutent à tes points.'],
-  [17, 'Des points dès maintenant', 'La saison 1 se joue aux points, et tes journées déjà jouées sont comptées. 5 points au premier, 3 au deuxième, 2 au troisième, 1 aux autres. Regarde l’onglet « Saison » du classement.'],
-  [16, 'Le classement de la saison', 'Un onglet « Saison » dans le classement : l’écart avec chacun, et qui monte. Touche « ? » pour voir le calcul.'],
-  [15, 'Grimaces et tartes', 'Quand tu mènes, ta grimace nargue tout le monde. Si on te bat, elle reçoit une tarte à la crème. Choisis la tienne dans le classement.'],
-  [14, 'Cinq jeux à essayer', 'Pêche aux comètes, Pile la moitié, Où est Pépin ?, La fanfare et Chemin de lune sont dans « S’entraîner », hors classement. Joue, puis donne ton avis.'],
-  [13, 'Trois jeux à essayer', 'Gardien givré (hockey), Panier volant (basket) et Grand Prix (course) sont dans « S’entraîner », hors classement. Joue, puis donne ton avis.'],
+  [21, 'Une saison de 30 jours, aux points', 'Du 21 décembre au 19 janvier, et tes journées déjà jouées comptent. 5 points au premier, 3 au deuxième, 2 au troisième, 1 aux autres : tout est dans l’onglet « Saison » du classement.'],
+  [21, 'Nargue à tes risques', 'Quand tu mènes, ta grimace nargue tout le monde. Choisis-la dans le classement. Et qui te détrône te lance une tarte, un ballon d’eau, Octave ou un bouquet pas très net.'],
+  [21, 'Neuf jeux à essayer', 'Hockey, basket, course, pêche, fanfare, labyrinthe et trois autres sont dans « S’entraîner », hors classement.'],
+  [21, 'Ce jeu te plaît ?', 'Un pouce en fin de partie, et c’est noté. Les jeux les plus aimés reviendront, les autres céderont leur place.'],
   [11, 'Deux jeux à essayer', 'Chamboule-tout et Slalom géant sont dans « S’entraîner », hors classement. Joue, puis donne ton avis.'],
   [11, 'La couronne', 'Une saison, c’est un tour de tous les jeux, et l’accueil montre combien il en reste. Qui a le plus de victoires à la fin porte la couronne toute la saison suivante.'],
   [10, 'Les victoires', 'Le meilleur score de la journée donne une victoire. L’accueil montre qui a gagné hier et le total de chacun. Touche la ligne pour voir le classement d’hier.'],
@@ -329,7 +337,7 @@ const NEWS = [
 function news() {
   const fresh = NEWS.filter(([v]) => v > S.news); if (!fresh.length || dlg.open) return;
   S.news = NEWS[0][0]; if (!S.name) S.crown = seasonOf(day).from; persist(); if (!S.name) return;   // un nouveau joueur n'a rien manqué
-  sheet(el('h2', { textContent: 'Quoi de neuf' }), el('ul', { className: 'how' }, ...fresh.map(([, a, b]) => el('li', {}, el('b', { textContent: a }), b))), btn('Compris', () => { close(); board(); }));
+  sheet(el('h2', { textContent: 'Quoi de neuf', tabIndex: -1, autofocus: true }), el('ul', { className: 'how' }, ...fresh.map(([, a, b]) => el('li', {}, el('b', { textContent: a }), b))), btn('Compris', () => { close(); board(); }));
 }
 
 /* ---------- Avis : sur un jeu, une idée, un bug ---------- */
