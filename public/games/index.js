@@ -52,6 +52,8 @@ export const GAMES = {
   // Pub : ceux qu'on voit dans les pubs, mais pour vrai
   tourneboule: { name: 'Tourneboule', family: 'Arcade', rule: 'Tourne le labyrinthe, fais tomber Pépin dehors.', gesture: 'glisse',
     pal: { bg: '#1d4d3b', ink: '#ffffff', accent: '#ffd166', on: '#332200', land: '#9fe8b4', sea: '#143629', high: '#e9ffd9' }, load: () => import('./tourneboule.js') },
+  evasion: { name: 'La grande évasion', family: 'Arcade', rule: 'Glisse : de côté, en haut, en bas. Frôle tout.', gesture: 'glisse',
+    pal: { bg: '#3b2f8c', ink: '#ffffff', accent: '#3fe0a0', on: '#06321f', land: '#ff8f6b', sea: '#241c63', high: '#ffe0b0' }, load: () => import('./evasion.js') },
   essaim: { name: 'Essaim', family: 'Pub', rule: 'Glisse, fais grossir l’essaim, évite les scies.', gesture: 'glisse',
     pal: { ui: '#087376', bg: '#0fa3a3', ink: '#ffffff', accent: '#ffd23f', on: '#3a2500', land: '#ffd23f', sea: '#0b7285', high: '#fff3c4' }, load: () => import('./essaim.js') },
   trounoir: { name: 'Trou noir', family: 'Pub', rule: 'Glisse et avale tout, sauf les mines.', gesture: 'glisse',
