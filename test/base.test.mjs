@@ -43,6 +43,14 @@ test('palettes : textes lisibles (contraste 4,5)', () => {
       assert.ok(ratio(a, b) >= 4.5, `${id}, ${what} : ${ratio(a, b).toFixed(2)}`);
   }
 });
+test('son : le moteur s’endort après 3 s de silence et se réveille à la demande', async () => {
+  const { Snd } = await import('../public/core.js'), journal = [];
+  Object.assign(Snd, { muted: false, dort: false, fin: 0, ac: { currentTime: 10, state: 'running', suspend: async () => { journal.push('dort'); }, resume: async () => { journal.push('joue'); } } });
+  Snd.fin = 12; Snd.ac.currentTime = 14.9; Snd.rest(); assert.deepEqual(journal, []);          // un son vient de finir
+  Snd.ac.currentTime = 15.1; Snd.rest(); Snd.rest(); assert.deepEqual(journal, ['dort']);      // une seule mise en veille
+  Snd.ensure(); assert.deepEqual(journal, ['dort', 'joue']);                                   // `state` dit encore « running » : le réveil part quand même
+  Snd.rest(); assert.equal(journal.length, 2); Snd.ac = null;                                  // réveillé : 3 s de répit
+});
 test('service worker : tous les fichiers servis sont en cache', () => {
   const sw = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
   for (const { id: g } of Object.values(GAMES).filter(g => g.load)) assert.ok(sw.includes(`'${g}'`), g);
