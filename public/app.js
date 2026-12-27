@@ -9,7 +9,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const S = load(); Snd.muted = S.muted;
 const persist = () => save(S);
-const VERSION = '22';
+const VERSION = '23';
 const TAB = Math.random();               // distingue les onglets ouverts en même temps
 let day = today(), game = GAMES[gameOf(day)], boardDay = day, vue = 'jour', records = false;   // vue : jour, saison ou records
 const val = (n, g = game) => nf(n) + (g.unit ? ' ' + g.unit : '');   // espace insécable
@@ -56,9 +56,9 @@ async function pull() {
 
 /* ---------- Planète du jour ---------- */
 const PR = 300, PS = 720;
-const planet = { tex: null, map: null, img: null, id: '', t: 0 };
+const planet = { tex: null, map: null, img: null, id: '', t: 0, rot: -1 };   // t : dernière image dessinée ; rot : dernière rotation calculée
 function buildPlanet() {
-  const p = game.pal, id = game.id + day; if (planet.id === id) return; planet.id = id;
+  const p = game.pal, id = game.id + day; if (planet.id === id) return; planet.id = id; planet.rot = -1;
   const tw = 1024, th = 512, tex = planet.tex = new Uint32Array(tw * th), o = seedOf(day) & 63, hex = h => { const n = parseInt(h.slice(1), 16); return 0xff000000 | (n & 255) << 16 | (n & 0xff00) | n >> 16; };
   const pal = [dark(p.sea, 0.14), p.sea, p.land, light(p.land, 0.3), p.high].map(hex), band = (seedOf(day) >> 8) % 3 === 0;
   for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) {
@@ -79,14 +79,13 @@ function buildPlanet() {
 }
 function drawPlanet(t) {
   const c = $('planet').getContext('2d'), { tex, map, sh, px, off, img } = planet, rot = Math.floor(t * 22) & 1023;
-  for (let i = 0; i < map.length; i++) {
+  if (rot !== planet.rot) { planet.rot = rot; for (let i = 0; i < map.length; i++) {
     const m = map[i]; if (m < 0) continue;
     const v = tex[(m & ~1023) | (m + rot & 1023)], s = sh[i];
     if (!s) { px[i] = v; continue; }
     const k = s === 1 ? 210 : 150, a = 256 - k;   // ombre franche en deux tons, teintée d'encre
     px[i] = 0xff000000 | ((v >> 16 & 255) * k + 46 * a >> 8) << 16 | ((v >> 8 & 255) * k + 10 * a >> 8) << 8 | ((v & 255) * k + 20 * a >> 8);
-  }
-  off.getContext('2d').putImageData(img, 0, 0);
+  } off.getContext('2d').putImageData(img, 0, 0); }
   c.clearRect(0, 0, PS, PS); c.save(); c.translate(PS / 2, PS / 2);
   const a = t * 0.5, mx = Math.cos(a) * 335, my = Math.sin(a) * 95 - Math.cos(a) * 70, back = Math.sin(a) < 0;
   const moon = () => { c.fillStyle = dark(game.pal.high, 0.25); c.beginPath(); c.arc(mx, my, 24, 0, TAU); c.fill(); c.save(); c.clip(); c.fillStyle = game.pal.high; c.beginPath(); c.arc(mx - 7, my - 8, 23, 0, TAU); c.fill(); c.restore(); };
@@ -119,7 +118,7 @@ const IMPACT = {
   octave() { Snd.thud(0.36); Snd.tone(190, 0.3, { type: 'triangle', v: 0.15, to: 420 }); Snd.tone(420, 0.24, { type: 'triangle', v: 0.1, to: 230, at: 0.3 }); },
   bouquet() { Snd.noise(0.6, { v: 0.32, f: 1500, to: 90 }); Snd.thud(0.45); [7, 9, 11].forEach((n, i) => Snd.note(n, { at: 0.35 + i * 0.09, v: 0.06 })); },
 };
-function impact(quoi) { IMPACT[quoi](); vib([20, 30, 40]); }
+function impact(quoi) { if (document.hidden) return; if (Snd.ac) Snd.ensure(); IMPACT[quoi](); vib([20, 30, 40]); }
 function envol(quoi) { if (quoi === 'octave') Snd.tone(1100, 0.45, { v: 0.07, to: 260 }); else Snd.noise(0.25, { v: 0.06, f: 500, to: 1600 }); if (quoi === 'bouquet') [4, 6, 8].forEach((n, i) => Snd.note(n, { at: 0.5 + i * 0.16, v: 0.07 })); }
 const icone = quoi => { const v = el('canvas', { width: 180, height: 150 }), c = v.getContext('2d'); v.setAttribute('aria-hidden', 'true'); c.translate(90, 75); c.scale(4, 4); projectile(c, quoi, 0, { tarte: 4, ballon: 1, octave: -1, bouquet: 1.5 }[quoi], quoi === 'bouquet' ? 0.15 : 0, 1, 1); return v; };
 // Un toucher sur un projectile, et il part ; puis `fini` met ma grimace à la place de la proie.
@@ -411,6 +410,7 @@ function resize() {                       // jamais plus large que 3:4 : un écr
   const d = view.dpr = Math.min(devicePixelRatio || 1, 2.5);
   cv.width = Math.round(w * d); cv.height = Math.round(h * d);
   view.sc = Math.min(w / W, h / H); view.ox = (w - W * view.sc) / 2; view.oy = (h - H * view.sc) / 2;
+  if (run) run.fige = false;               // le canvas vient d'être vidé
   view.x0 = -view.ox / view.sc; view.y0 = -view.oy / view.sc; view.x1 = W - view.x0; view.y1 = H - view.y0;
 }
 // `lab` : entraînement, hors classement.
@@ -420,6 +420,7 @@ async function start(g = game, d = day, lab = false) {
   Snd.ensure();
   let mod; try { mod = await g.load(); } catch (e) { return toast('Ce jeu n’a pas pu être chargé. Vérifie ta connexion.'); }
   if (stale && !lab) return location.reload();
+  Snd.ensure();                            // le chargement a pu durer assez pour endormir le son
   const again = lab ? run?.g === g : S.days[d]?.game === g.id;
   run = null; held.clear(); if (dlg.open) close();
   $('home').hidden = true; $('stage').hidden = false; scrollTo(0, 0);
@@ -516,9 +517,11 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (!run && !dlg.open && ++idle % 200 === 0 && today() !== day) home();   // minuit passe pendant que l'accueil est affiché
-  if (!run) { if (planet.id && scrollY < 500 && !document.hidden) drawPlanet(now / 1000); return; }
+  if (!run || run.done) Snd.rest();
+  if (!run) { if (planet.id && scrollY < 500 && !document.hidden && now - planet.t > 30) { planet.t = now; drawPlanet(now / 1000); } return; }   // 30 images par seconde suffisent, même sur un écran à 120 Hz
   const r = run;
-  if (!r.paused && !r.done) advance(r, dt);
+  if (r.paused) return;                    // le terrain est caché
+  if (r.done) { if (r.fige) return; r.fige = true; r.fx.sh = 0; } else advance(r, dt);   // partie finie : une dernière image, puis plus rien ne bouge
   if (run) render(r);
 }
 function advance(r, dt) {
@@ -634,7 +637,8 @@ $('fbBtn').onclick = () => $('fbBtn').classList.contains('new') ? ideas(game) : 
 $('trainBtn').onclick = training;
 addEventListener('resize', () => { if (run) resize(); });
 addEventListener('online', () => { run ? sync() : board(); });
-document.addEventListener('visibilitychange', () => { last = performance.now(); if (document.hidden) { if (run?.on) pause(); Snd.sleep(); } else if (!run) home(); });
+document.addEventListener('visibilitychange', () => { last = performance.now(); if (document.hidden) { if (run?.on) pause(); Snd.sleep(); } else if (!run) home(); else run.fige = false; });   // en arrière-plan, le téléphone peut vider le canvas
+cv.addEventListener('contextrestored', () => { if (run) run.fige = false; });
 const route = () => { if (location.hash === '#labo') { history.replaceState(history.state, '', location.pathname); training(); } };
 addEventListener('hashchange', route);
 // Partie interrompue : l'essai compte, sauf si un autre onglet est justement en train de la jouer.
