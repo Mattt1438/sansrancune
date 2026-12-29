@@ -28,6 +28,8 @@ export const GAMES = {
     pal: { bg: '#1c2350', ink: '#ffffff', accent: '#6be8ff', on: '#06222b', land: '#ff7ab8', sea: '#121738', high: '#ffd1e6' }, load: () => import('./fronde.js') },
   alunissage: { name: 'Alunissage', family: 'Arcade', rule: 'Appuie pour freiner, pose-toi sur la cible.', gesture: 'tape', direct: true,
     pal: { bg: '#d9dcef', ink: '#262048', accent: '#e8481f', on: '#1a0500', land: '#a9afd6', sea: '#bfc4e2', high: '#ffffff' }, load: () => import('./alunissage.js') },
+  demolition: { name: 'Badaboum !', family: 'Arcade', rule: 'Glisse pour tourner. Tape la même couleur.', gesture: 'glisse', hand: 'tape', perTry: true,
+    pal: { bg: '#34256c', ink: '#ffffff', accent: '#ffdb55', on: '#361f46', land: '#ff647d', sea: '#5035aa', high: '#ffda80' }, load: () => import('./demolition.js') },
   chamboule: { name: 'Chamboule-tout', family: 'Arcade', rule: 'Tape où lancer, fais tout tomber.', gesture: 'tape', direct: true, perTry: true,
     pal: { ui: '#a81f30', bg: '#2c1a4d', ink: '#ffffff', accent: '#ffd23f', on: '#3a2500', land: '#fff3d6', sea: '#d8343f', high: '#38c6b4' }, load: () => import('./chamboule.js') },
   slalom: { name: 'Slalom géant', family: 'Arcade', unit: 'm', rule: 'Tape pour tourner, frôle les piquets.', gesture: 'tape', direct: true,

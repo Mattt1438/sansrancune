@@ -32,6 +32,40 @@ test('jeux à l’essai : partie complète sans rien faire', async () => {
     while (!fin && t < 90) { G.update(STEP); t += STEP; } assert.ok(fin > 0.8 && fin < 2 && score > 0, `${id} : ${t.toFixed(0)} s, ${score}`);
   }
 });
+test('Badaboum : rotation, annulation, cascade à la jonction des colonnes et dernier tir', async () => {
+  const { create, centre, groupe } = await GAMES.demolition.load();
+  const { rng, STEP } = await import('../public/core.js');
+  const muet = new Proxy({}, { get: () => () => {} });
+  const partie = () => {
+    let fin = false;
+    return create({ rng: rng(41), fx: muet, snd: muet, vib() {}, side() {},
+      score(n) { assert(!fin && n > 0); }, end() { assert(!fin); fin = true; } });
+  };
+  const avance = (jeu, temps) => { for (let i = 0; i < Math.round(temps / STEP); i++) jeu.update(STEP); };
+  const jeu = partie(), { g, hint } = jeu;
+  assert(enEssai('demolition'));
+  const avant = structuredClone(g.p);
+  jeu.down(...hint); jeu.cancel(); jeu.up(...hint);
+  jeu.down(...hint); jeu.move(290, hint[1]); jeu.up(290, hint[1]);
+  avance(jeu, 3);
+  assert(g.angle > 1); assert.equal(g.tirs, 0); assert.deepEqual(g.p, avant);
+  const faux = centre(g, g.p[8][0]);
+  jeu.down(...faux); jeu.up(...faux);
+  assert.equal(g.rate, 1); assert.equal(g.s, 0);
+  const b = g.p[9][2], tir = centre(g, b);
+  assert.deepEqual([...groupe(g.p, b)].map(q => q.i).sort(), [0, 1, 9]);
+  jeu.down(...tir); jeu.up(...tir); avance(jeu, 2);
+  assert.equal(g.combo, 2); assert.equal(g.nb, g.total - 9); assert.equal(g.phase, 'pret');
+  assert(g.p.flat().some(q => q.col === g.col));
+  for (const pile of g.p) pile.forEach((q, j) => {
+    assert.equal(q.j, j); assert.equal(q.h, avant[q.i][j].h); assert.equal(q.v, 0);
+  });
+  const dernier = partie();
+  avance(dernier, 54.95); dernier.down(...hint); dernier.up(...hint); avance(dernier, 2);
+  assert.equal(dernier.g.phase, 'fin'); assert.equal(dernier.g.s, g.s);
+  dernier.down(...hint); dernier.up(...hint); avance(dernier, 1);
+  assert.equal(dernier.g.s, g.s);
+});
 // Mêmes couleurs que style.css : voile = 22 % de teinte, texte atténué = 88 % d'encre.
 test('palettes : textes lisibles (contraste 4,5)', () => {
   const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), mix = (a, b, t) => a.map((v, i) => v * t + b[i] * (1 - t));
