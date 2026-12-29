@@ -1,5 +1,6 @@
 import { W, H, STEP, TAU, clamp, lerp, nf, rng, light, dark, fbm, label, Snd, Fx, vib } from './core.js';
 import { GAMES, SEASONS, gameOf, seasonOf, enEssai, seedOf, dayNum, numDay } from './games/index.js';
+import { AIDE } from './aide.js';
 import { GRIMACES, PROJECTILES } from './grimaces.js';
 import { grimace, frappe, projectile, combi, CHOC } from './narguer.js';
 import { BAREME, JOUE, OUBLI, auxPoints, garde } from './points.js';
@@ -9,7 +10,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const S = load(); Snd.muted = S.muted;
 const persist = () => save(S);
-const VERSION = '24';
+const VERSION = '25';
 const TAB = Math.random();               // distingue les onglets ouverts en même temps
 let day = today(), game = GAMES[gameOf(day)], boardDay = day, vue = 'jour', records = false;   // vue : jour, saison ou records
 const val = (n, g = game) => nf(n) + (g.unit ? ' ' + g.unit : '');   // espace insécable
@@ -323,6 +324,7 @@ function welcome() {
 /* ---------- Quoi de neuf : montré une fois à chaque joueur après une mise à jour ---------- */
 // Une ligne par nouveauté, la plus récente en haut : [VERSION qui l'apporte, titre, explication]. Qui a sauté des versions voit tout ce qu'il a manqué.
 const NEWS = [
+  [25, 'Comment battre ton record ?', 'Tape sur « ? » avant de jouer pour découvrir comment marquer des points et une astuce pour chaque jeu. Retrouve aussi l’aide en pause et après ta partie.'],
   [24, 'Badaboum !', 'Dans « S’entraîner », fais tourner la tour d’Octave et vise la couleur du boulet. Réunis quatre blocs en les faisant tomber pour déclencher une cascade !'],
   [22, 'Une saison de 30 jours, aux points', 'Du 21 décembre au 19 janvier, et tes journées déjà jouées comptent. 5 points au premier, 3 au deuxième, 2 au troisième, 1 aux autres : tout est dans l’onglet « Saison » du classement.'],
   [22, 'Nargue à tes risques', 'Quand tu mènes, ta grimace nargue tout le monde. Choisis-la dans le classement. Et qui te détrône te lance une tarte, un ballon d’eau, Octave ou un bouquet pas très net.'],
@@ -438,6 +440,7 @@ async function start(g = game, d = day, lab = false) {
   };
   $('score').textContent = '0'; r.env.side('');
   r.game = mod.create(r.env);
+  $('guide').hidden = false;
   const rd = $('ready'); rd.dataset.gesture = g.hand || g.gesture || 'tape'; rd.classList.remove('off'); rd.classList.toggle('again', again); rd.querySelector('p').textContent = g.rule;
   const h = rd.querySelector('.hand'), at = r.game.hint; h.classList.toggle('at', !!at);   // hint : [x, y] où montrer le geste
   h.style.cssText = at ? `left:${view.left + view.ox + at[0] * view.sc}px;top:${view.oy + at[1] * view.sc}px` : '';
@@ -445,7 +448,7 @@ async function start(g = game, d = day, lab = false) {
   retour();
   if (again && g.gesture === 'tape') begin();   // relance immédiate dès le deuxième essai
 }
-function begin() { run.on = true; $('ready').classList.add('off'); if (run.lab) return;
+function begin() { run.on = true; $('guide').hidden = true; $('ready').classList.add('off'); if (run.lab) return;
   if (S.open?.tab === TAB) record(S, { ...S.open, time: Math.max(1, S.open.time) });
   S.open = { day: run.day, game: run.g.id, score: 0, time: 0, tab: TAB }; persist();
   const r = run; navigator.locks?.request('sansrancune-partie', { mode: 'shared' }, () => new Promise(ok => { r.free = ok; })).catch(() => {});
@@ -483,6 +486,16 @@ function standing(r, back, spot) {
   const box = el('div', { className: 'ask' }, el('p', { className: 'by', textContent: `${i.name} propose` }), el('button', { type: 'button', className: 'txt', textContent: i.text, onclick: () => { r.idea = null; ideas(r.g, back); } }), seg);
   return [...innerHeight < 700 ? [line] : haut, box];
 }
+function guide(g) {
+  const [score, astuce] = AIDE[g.id];
+  return el('div', { className: 'guide' }, el('p', { textContent: g.rule }),
+    el('h3', { textContent: 'Le score' }), el('p', { textContent: score }),
+    el('h3', { textContent: 'L’astuce' }), el('p', { textContent: astuce }));
+}
+function guidePliant(g) {
+  return el('details', { className: 'addition', ontoggle() { if (this.open) this.scrollIntoView({ block: 'nearest' }); } },
+    el('summary', {}, 'Règles et astuces'), guide(g));
+}
 const hush = () => { dlg.classList.add('wait'); clearTimeout(hush.t); hush.t = setTimeout(() => dlg.classList.remove('wait'), 550); };
 function result(r, out) {
   const d = S.days[r.day], big = el('p', { className: 'big', textContent: val(0, r.g) }), fresh = out.first || out.record;
@@ -493,7 +506,7 @@ function result(r, out) {
   sheet(el('h2', { textContent: title }), big, el('p', { textContent: line }), ...spot ? [spot] : [],
     el('div', { className: 'stack' }, btn('Rejouer', () => start(r.g, r.day, r.lab)), el('div', { className: 'pair' }, btn(r.lab ? 'Autre jeu' : 'Accueil', quit, 'soft'), r.lab ? null : btn('Défier', () => {
       share(`${r.g.name} : ${val(d.best, r.g)} en ${d.tries} essai${d.tries > 1 ? 's' : ''}. Sans rancune.`, link());
-    }, 'soft')), fresh && (apple || bell === false && Notification.permission === 'default') ? btn('Me prévenir si on me bat', e => { e.currentTarget.remove(); toggleBell(); }, 'link') : null, gout(r.g, back)));
+    }, 'soft')), fresh && (apple || bell === false && Notification.permission === 'default') ? btn('Me prévenir si on me bat', e => { e.currentTarget.remove(); toggleBell(); }, 'link') : null, guidePliant(r.g), gout(r.g, back)));
   if (spot && !r.sung) rivals(r, spot, back);
   if (!r.sung) hush();   // un tapotage de fin de partie ne saute pas le résultat
   if (fresh && !r.sung) Snd.win(); r.sung = true;
@@ -509,7 +522,7 @@ function pause() {
   if (run.over) return keep(run);
   if (held.size) { const [id] = held; held.clear(); held.add(id); lift(id, spot, true); }
   run.paused = true; Snd.sleep(); keep(run); cv.style.visibility = 'hidden';   // la pause ne sert pas à étudier le jeu
-  sheet(el('h2', { textContent: 'En pause' }), el('p', { textContent: run.lab ? 'Hors classement.' : 'Abandonner compte comme un essai, avec ton score actuel.' }), el('div', { className: 'stack' }, btn('Reprendre', resume), btn('Abandonner', () => { run.paused = false; cv.style.visibility = ''; Snd.ensure(); finish(); }, 'soft')));
+  sheet(el('h2', { textContent: 'En pause' }), el('p', { textContent: run.lab ? 'Hors classement.' : 'Abandonner compte comme un essai, avec ton score actuel.' }), el('div', { className: 'stack' }, btn('Reprendre', resume), btn('Abandonner', () => { run.paused = false; cv.style.visibility = ''; Snd.ensure(); finish(); }, 'soft'), guidePliant(run.g)));
 }
 function resume() { run.paused = false; cv.style.visibility = ''; if (dlg.open) close(); last = performance.now(); Snd.ensure(); }
 
@@ -616,6 +629,10 @@ function training() {
 
 /* ---------- Démarrage ---------- */
 $('play').onclick = () => start();
+$('guide').onclick = () => {
+  if (!run || run.on) return;
+  sheet(el('h2', { textContent: run.g.name }), guide(run.g), btn('Compris', close));
+};
 $('pause').onclick = () => run?.on ? pause() : quit();
 $('pause').addEventListener('pointerup', () => { if (run?.on) pause(); });   // un deuxième doigt ne produit pas de clic
 $('sound').onclick = () => { S.muted = Snd.muted = !S.muted; persist(); if (S.muted) Snd.sleep(); else { Snd.ensure(); Snd.good(); } home(); };

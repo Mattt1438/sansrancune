@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { GAMES, SEASONS, gameOf, seasonOf, enEssai, dayNum, numDay } from '../public/games/index.js';
+import { AIDE } from '../public/aide.js';
 import { load, record, ever, place, clock, today } from '../public/store.js';
 
 test('calendrier : stable, équitable, sans répétition', () => {
@@ -84,6 +85,14 @@ test('son : le moteur s’endort après 3 s de silence et se réveille à la dem
   Snd.ac.currentTime = 15.1; Snd.rest(); Snd.rest(); assert.deepEqual(journal, ['dort']);      // une seule mise en veille
   Snd.ensure(); assert.deepEqual(journal, ['dort', 'joue']);                                   // `state` dit encore « running » : le réveil part quand même
   Snd.rest(); assert.equal(journal.length, 2); Snd.ac = null;                                  // réveillé : 3 s de répit
+});
+test('chaque jeu a une explication du score et une astuce', () => {
+  assert.deepEqual(Object.keys(AIDE).sort(), Object.keys(GAMES).sort());
+  for (const { id, rule } of Object.values(GAMES)) {
+    const [score, astuce] = AIDE[id];
+    for (const texte of [rule, score, astuce]) assert.ok(typeof texte === 'string' && texte.trim(), id);
+    assert.equal(new Set([rule, score, astuce]).size, 3, id);
+  }
 });
 test('service worker : tous les fichiers servis sont en cache', () => {
   const sw = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
