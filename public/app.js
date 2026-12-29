@@ -9,7 +9,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const S = load(); Snd.muted = S.muted;
 const persist = () => save(S);
-const VERSION = '23';
+const VERSION = '24';
 const TAB = Math.random();               // distingue les onglets ouverts en même temps
 let day = today(), game = GAMES[gameOf(day)], boardDay = day, vue = 'jour', records = false;   // vue : jour, saison ou records
 const val = (n, g = game) => nf(n) + (g.unit ? ' ' + g.unit : '');   // espace insécable
@@ -323,6 +323,7 @@ function welcome() {
 /* ---------- Quoi de neuf : montré une fois à chaque joueur après une mise à jour ---------- */
 // Une ligne par nouveauté, la plus récente en haut : [VERSION qui l'apporte, titre, explication]. Qui a sauté des versions voit tout ce qu'il a manqué.
 const NEWS = [
+  [24, 'Badaboum !', 'Dans « S’entraîner », fais tourner la tour d’Octave et vise la couleur du boulet. Réunis quatre blocs en les faisant tomber pour déclencher une cascade !'],
   [22, 'Une saison de 30 jours, aux points', 'Du 21 décembre au 19 janvier, et tes journées déjà jouées comptent. 5 points au premier, 3 au deuxième, 2 au troisième, 1 aux autres : tout est dans l’onglet « Saison » du classement.'],
   [22, 'Nargue à tes risques', 'Quand tu mènes, ta grimace nargue tout le monde. Choisis-la dans le classement. Et qui te détrône te lance une tarte, un ballon d’eau, Octave ou un bouquet pas très net.'],
   [22, 'Dix jeux à essayer', 'Commence par « La grande évasion » : cours, saute, roule, Octave est derrière. Hockey, basket, course, labyrinthe et les autres sont aussi dans « S’entraîner », hors classement.'],
