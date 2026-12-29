@@ -151,6 +151,21 @@ test('notifications : priorité haute, abonnement mort supprimé', async () => {
   assert.deepEqual(seen.map(h => h.urgency), ['high', 'high']); assert.deepEqual(gone, ['https://fcm.googleapis.com/mort']);
 });
 
+test('suivi des avis : seules les deux demandes livrées sont cochées', () => {
+  const db = new DatabaseSync(':memory:'), dir = new URL('../worker/migrations/', import.meta.url);
+  const migration = '0013_suivi_avis.sql', apply = f => db.exec(readFileSync(new URL(f, dir), 'utf8'));
+  for (const f of readdirSync(dir).sort()) if (f < migration) apply(f);
+  db.exec(`INSERT INTO ideas (id, player, text, created) VALUES
+    (1, 'a', 'Démolition', 1798081526), (2, 'b', 'Autre idée', 1798081526);
+    INSERT INTO feedback (id, player, kind, game, text, created) VALUES
+    (4, 'a', 'jeu', 'echeveau', 'Aide', 1798467595), (5, 'b', 'jeu', 'echeveau', 'Autre avis', 1798467595);`);
+  apply(migration);
+  db.exec("INSERT INTO feedback (player, kind, text) VALUES ('b', 'bug', 'Nouveau')");
+  assert.deepEqual(db.prepare('SELECT id, texte, done FROM avis ORDER BY id').all().map(Object.values),
+    [[4, 'Aide', 1], [5, 'Autre avis', 0], [6, 'Nouveau', 0]]);
+  assert.deepEqual(db.prepare('SELECT statut FROM idees ORDER BY id').all().map(i => i.statut), ['faite', 'vote']);
+  db.close();
+});
 test('idées : verdict à la fin du vote, sans la voix de l’auteur', () => {
   const db = new DatabaseSync(':memory:'), dir = new URL('../worker/migrations/', import.meta.url); for (const f of readdirSync(dir).sort()) db.exec(readFileSync(new URL(f, dir), 'utf8'));
   const verdict = (pour, contre, { fini = true, auteur = false, done = 0 } = {}) => {
