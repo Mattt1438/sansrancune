@@ -6,7 +6,7 @@ export function load(raw) {
   const days = {}, gouts = {};
   for (const [g, r] of Object.entries(s.gouts || {})) if (typeof r?.up === 'boolean') gouts[g] = { up: r.up, sent: !!r.sent };   // « Ce jeu te plaît ? »
   for (const [d, r] of Object.entries(s.days || {})) if (/^\d{8}$/.test(d) && r && r.game)
-    days[d] = { game: String(r.game), first: num(r.first), best: Math.max(num(r.best), num(r.first)), tries: Math.max(1, num(r.tries, 1)), time: num(r.time), ...(r.feat ? { feat: true } : {}), ...(num(r.positive) ? { positive: num(r.positive) } : {}), sent: !!r.sent };
+    days[d] = { game: String(r.game), first: num(r.first), best: Math.max(num(r.best), num(r.first)), tries: Math.max(1, num(r.tries, 1)), time: num(r.time), ...(r.feat ? { feat: true } : {}), sent: !!r.sent };
   return {
     honors: s.honors || {}, name: typeof s.name === 'string' ? s.name : '', sentName: typeof s.sentName === 'string' ? s.sentName : '', token: typeof s.token === 'string' ? s.token : '', muted: !!s.muted, news: num(s.news), crown: num(s.crown), grimace: typeof s.grimace === 'string' ? s.grimace : '', days, gouts,
     crews: Array.isArray(s.crews) ? s.crews.filter(c => c && c.code && c.name) : [], crew: s.crew || '',
@@ -25,8 +25,6 @@ export function record(s, { day, game, score, time, feat }) {
     : { ...r, best: Math.max(r.best, score), tries: r.tries + 1, time: r.time + time, sent: false };
   const entry = s.days[day];
   if (feat) entry.feat = true;
-  // Un ancien meilleur score ne dit pas quel a été le premier score positif.
-  if (!entry.first && score && !prev) entry.positive = score;
   s.open = null;
   // absolute : bat aussi les passages précédents de ce jeu
   return { first, record: prev !== null && score > prev, prev, absolute: !!old && score > Math.max(old.best, prev ?? 0) };
