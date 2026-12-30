@@ -172,7 +172,7 @@ export function create(env) {
   function brise(v, b) {                                                              // la croûte éclate d'un coup
     b.mort = 1; g.vain = 0; const n = v.pierres.indexOf(b) + 1, x = b.x + CX, y = b.y + CY0; for (let i = 0; i < N; i++) if (v.qui[i] === n) { v.qui[i] = 0; if (v.ty[i] === CROUTE) nettoie(v, i, 1); }
     fx.burst(x, y, ['#e6dcc2', '#a89c80', INK], 12, { sp: 260, r: 6.5, g: 700, up: 120, life: 0.6 }); snd.thud(0.2); env.vib(12);
-    if (b.tresor) { const n = TRESOR * fois(v); gagne(n); g.tresors++; v.butin = { x: b.x, y: b.y, t: 0 }; fx.text(x, y - 46, 'Trésor +' + n, JA, 24, 1.2); fx.burst(x, y, [JA, WH, '#ff9f1a'], 26, { sp: 300, r: 6, g: 500, up: 160, life: 0.9 }); fx.ring(x, y, JA, 14, 90, 0.5, 9); snd.good(); snd.note(12, { at: 0.2 }); env.vib(30); } else finie(v, b);
+    if (b.tresor) { const n = TRESOR * fois(v); gagne(n); g.tresors++; env.feat?.(); v.butin = { x: b.x, y: b.y, t: 0 }; fx.text(x, y - 46, 'Trésor +' + n, JA, 24, 1.2); fx.burst(x, y, [JA, WH, '#ff9f1a'], 26, { sp: 300, r: 6, g: 500, up: 160, life: 0.9 }); fx.ring(x, y, JA, 14, 90, 0.5, 9); snd.good(); snd.note(12, { at: 0.2 }); env.vib(30); } else finie(v, b);
   }
   function salit(v, x, y, rad, k) {                                                  // limace ou chat : la crasse revient, sans rapporter de points
     v.ops.push([k, x, y]);

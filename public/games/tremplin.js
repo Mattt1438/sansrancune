@@ -164,7 +164,7 @@ export function create(env) {
     const bas = g.marks.indexOf(Math.min(...g.marks)); cause = g.marks[bas] > 9 ? '' : [conseil, plane ? cause || (0.5 * (1 - lu) > 1 - tenir ? rates[0].k === 'ballon' ? 'Tombe sur les ballons.' : 'Passe sous les satellites.' : 'Garde la tête dans le jaune.') : 'Maintiens en vol pour planer.', a > 14 ? 'Redresse-toi plus tôt.' : 'Ose te redresser plus tard.'][bas];
     g.dist = Math.max(1, Math.round(d)); bonus = Math.round(bonus); g.total += Math.max(1, g.dist + bonus); g.sauts.push({ d: g.dist, b: bonus, a: Math.round(a), marks: g.marks, t: +g.t.toFixed(2) }); env.score(g.total);
     g.y = sol(g.x); g.phase = 'glisse'; g.t = 0; g.k = 1; x0 = g.x; fin = Math.max(wx(view.x1) + 30, g.x + 330); stop = fin + 400; T = (issue === 'boule' ? 2.1 : 1.8) * (g.n < 2 ? 0.64 : 1); g.h = 0;
-    sq = issue === 'boule' ? 0.7 : 0.5; msg = null; const pf = issue === 'parfait', ose = pf && cran > 0.7;
+    sq = issue === 'boule' ? 0.7 : 0.5; msg = null; const pf = issue === 'parfait', ose = pf && cran > 0.7; if (pf) env.feat?.();
     snd.noise(0.35, { v: 0.16, f: 1800, to: 400 }); snd.thud(pf ? 0.18 : 0.32); fx.shake(pf ? 5 : issue === 'boule' ? 12 : 7); env.vib(pf ? 25 : 45);
     w.burst(g.x, g.y, [h.top, h.snow], 30, { sp: 330, r: 7, up: 130 });
     if (pf) { fx.freeze(0.07); snd.good(); w.ring(g.x, g.y, JAUNE, 14, 150, 0.5, 14); say(ose ? 'Culotté !' : 'Posé droit !', JAUNE, ose ? 38 : 30); crowd(ose ? 1 : 0.6, 1.4); if (ose) { snd.note(12, { at: 0.2 }); w.ring(g.x, g.y, '#ffffff', 10, 220, 0.6, 10); } }

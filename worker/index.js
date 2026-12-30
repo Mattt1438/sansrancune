@@ -44,8 +44,8 @@ async function route(req, env, path, ctx) {
     if (twin && b.claim !== true) throw new Refus(409, 'Ce nom est déjà pris.');
     if (twin) {
       await env.DB.batch([
-        q(`INSERT INTO scores (day, player, game, first, best, tries, time) SELECT day, ?1, game, first, best, tries, time FROM scores WHERE player = ?2
-          ON CONFLICT (day, player) DO UPDATE SET best = max(best, excluded.best), tries = tries + excluded.tries, time = time + excluded.time WHERE game = excluded.game`, twin.id, me),
+        q(`INSERT INTO scores (day, player, game, first, best, tries, time, positive, feat) SELECT day, ?1, game, first, best, tries, time, positive, feat FROM scores WHERE player = ?2
+          ON CONFLICT (day, player) DO UPDATE SET feat = max(feat, excluded.feat), positive = coalesce(nullif(positive, 0), excluded.positive), best = max(best, excluded.best), tries = tries + excluded.tries, time = time + excluded.time WHERE game = excluded.game`, twin.id, me),
         q('DELETE FROM scores WHERE player = ?', me), q('UPDATE feedback SET player = ? WHERE player = ?', twin.id, me),
         q('UPDATE ideas SET player = ? WHERE player = ?', twin.id, me), q('UPDATE comments SET player = ? WHERE player = ?', twin.id, me), q('UPDATE OR IGNORE votes SET player = ? WHERE player = ?', twin.id, me), q('DELETE FROM votes WHERE player = ?', me), q('UPDATE OR IGNORE gouts SET player = ? WHERE player = ?', twin.id, me), q('DELETE FROM gouts WHERE player = ?', me),
         q('UPDATE devices SET player = ? WHERE player = ?', twin.id, me), q('UPDATE subs SET player = ? WHERE player = ?', twin.id, me),
@@ -69,7 +69,27 @@ async function route(req, env, path, ctx) {
   }
   const player = await q('SELECT name, grimace FROM players WHERE id = ?', me).first();
   if (!player) throw new Refus(401, 'Joueur inconnu.');
-  if (key === 'GET /me') { const [d, g] = await Promise.all([q('SELECT day, game, first, best, tries, time FROM scores WHERE player = ?', me).all(), q('SELECT game, up FROM gouts WHERE player = ?', me).all()]); return { ...player, days: d.results, gouts: Object.fromEntries(g.results.map(r => [r.game, !!r.up])) }; }
+  if ((m = /^GET \/badges\/(\d{8})$/.exec(key))) {
+    const day = +m[1];
+    if (!isDay(day) || jour(day) > Date.now() / 864e5 + 0.6) throw new Refus(400, 'Jour invalide.');
+    const [social, victories, history] = await Promise.all([
+      q(`SELECT (SELECT count(*) FROM votes v JOIN ideas i ON i.id=v.idea WHERE v.player=?1 AND i.player<>?1) AS votes,
+        EXISTS(SELECT 1 FROM idees WHERE player=?1 AND statut IN ('acceptee','faite')) AS idea,
+        EXISTS(SELECT 1 FROM scores a JOIN scores b ON a.day=b.day AND a.game=b.game AND a.best=b.best+1
+          WHERE a.player=?1 AND a.day<?2) AS edge`, me, day).first(),
+      q('SELECT game, count(*) AS n FROM rangs WHERE player=? AND day<? AND rang=1 AND n>1 GROUP BY game', me, day).all(),
+      q('SELECT * FROM rangs WHERE day>=? AND day<? ORDER BY day', OPENING, seasonOf(day).from).all(),
+    ]);
+    const seasons = new Map();
+    for (const row of history.results) {
+      const s = seasonOf(row.day);
+      if (!seasons.has(s.no)) seasons.set(s.no, { s, rows: [] });
+      seasons.get(s.no).rows.push(row);
+    }
+    const crown = [...seasons.values()].some(({ s, rows }) => couronne(bilan(rows, s)).some(p => p.player === me));
+    return { ...social, crown, wins: Object.fromEntries(victories.results.map(v => [v.game, v.n])) };
+  }
+  if (key === 'GET /me') { const [d, g] = await Promise.all([q('SELECT day, game, first, best, tries, time, positive, feat FROM scores WHERE player = ?', me).all(), q('SELECT game, up FROM gouts WHERE player = ?', me).all()]); return { ...player, days: d.results, gouts: Object.fromEntries(g.results.map(r => [r.game, !!r.up])) }; }
 
   // « Ce jeu te plaît ? » : { gouts: { jeu: true | false } }. Un nouvel avis remplace l'ancien.
   if (key === 'PUT /gouts') {
@@ -114,9 +134,9 @@ async function route(req, env, path, ctx) {
       if (typeof b.game !== 'string' || !GAME.test(b.game)) throw new Refus(400, 'Jeu invalide.');
       const first = int(b.first, 0, 1e7);
       // Idempotent : renvoyer un résultat ne change rien, et le premier score est définitif.
-      return q(`INSERT INTO scores (day, player, game, first, best, tries, time) VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT (day, player) DO UPDATE SET best = max(best, excluded.best), tries = max(tries, excluded.tries), time = max(time, excluded.time)
-        WHERE game = excluded.game AND (excluded.best > best OR excluded.tries > tries OR excluded.time > time)`, b.day, me, b.game, first, int(b.best, first, 1e7), int(b.tries, 1, 1e5), int(b.time, 0, 172800));
+      return q(`INSERT INTO scores (day, player, game, first, best, tries, time, positive, feat) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (day, player) DO UPDATE SET feat = max(feat, excluded.feat), positive = coalesce(nullif(positive, 0), excluded.positive), best = max(best, excluded.best), tries = max(tries, excluded.tries), time = max(time, excluded.time)
+        WHERE game = excluded.game AND (excluded.best > best OR excluded.tries > tries OR excluded.time > time OR excluded.feat > feat OR (positive = 0 AND excluded.positive > 0))`, b.day, me, b.game, first, int(b.best, first, 1e7), int(b.tries, 1, 1e5), int(b.time, 0, 172800), int(b.positive ?? 0, 0, b.best), b.feat ? 1 : 0);
     };
     // Une journée refusée (horloge déréglée) ne doit pas bloquer les autres : on dit lesquelles sont gardées.
     const rows = [], kept = []; let refus;

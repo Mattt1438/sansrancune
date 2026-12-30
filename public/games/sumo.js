@@ -91,7 +91,7 @@ export function create(env) {
   // Lâcher juste avant le choc : l'autre s'écrase sur le ventre et reste sonné.
   function parry(a) {
     a.daze = a.k === 'B' ? 0.9 : 1.25; a.ai = 'rest'; a.at = a.k === 'B' ? 1.9 : 0.5; a.by = g.t; a.solo = true; a.fin = g.t; a.bloc = true; a.vx *= -0.35; a.vy *= -0.35; g.parades++; g.score += Math.round(6 * mult()) * 5; env.score(g.score); me.wbv += 12; me.pop = 0.6;
-    fx.text(clamp(sx(me.x), 60, W - 60), Math.max(248, sy(me.y) - me.r * 2.9), 'Bloqué !', JA, 21, 0.8); fx.ring(sx(me.x), sy(me.y) - 12, JA, me.r, me.r + 46, 0.32, 10); fx.freeze(0.06); fx.shake(6); snd.good(); snd.tone(130, 0.3, { v: 0.26, to: 300 }); env.vib(30);
+    env.feat?.(); fx.text(clamp(sx(me.x), 60, W - 60), Math.max(248, sy(me.y) - me.r * 2.9), 'Bloqué !', JA, 21, 0.8); fx.ring(sx(me.x), sy(me.y) - 12, JA, me.r, me.r + 46, 0.32, 10); fx.freeze(0.06); fx.shake(6); snd.good(); snd.tone(130, 0.3, { v: 0.26, to: 300 }); env.vib(30);
   }
   const facing = (b, nx, ny) => b.fx * nx + b.fy * ny > 0.4 * (Math.hypot(b.fx, b.fy) || 1);
   g.guard = b => b.st === 'on' && b.k !== 'P' && b.k !== 'melon' && b.ai === 'walk' && !(b.daze > 0) && !(b.tee > 0) && facing(b, me.x - b.x, me.y - b.y);   // de face et mains levées : ça ne passe pas

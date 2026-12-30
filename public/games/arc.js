@@ -152,7 +152,7 @@ export function create(env) {
       o.coupe = 0.001; o.x0 = off(o, g.T)[0] + o.c[0]; o.chute = Math.sqrt(2 * Math.max(20, o.sol[1] - 50 - o.c[1] - o.r) / 1500);
       snd.tone(900, 0.07, { type: 'square', v: 0.05, to: 300 }); snd.tone(1300, o.chute, { v: 0.12, to: 180, at: 0.05 }); return fini(true, o.chute + 0.85);
     }
-    if (o.k === 'ballons') { if (b.pop >= 5) { g.enfilades++; dire(`Brochette de ${b.pop} !`, '#ffe27a'); snd.good(); } else if (bon) dire(`${b.pop} d’un coup !`, '#ffe27a'); return fini(true, 0.42); }
+    if (o.k === 'ballons') { if (b.pop >= 5) { g.enfilades++; env.feat?.(); dire(`Brochette de ${b.pop} !`, '#ffe27a'); snd.good(); } else if (bon) dire(`${b.pop} d’un coup !`, '#ffe27a'); return fini(true, 0.42); }
     fini(true, 0.36);
   }
   function rate(r) {

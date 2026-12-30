@@ -180,6 +180,7 @@ export function create(env) {
   function arrive(r) {
     if (r === p && g.fini) return; r.rang = ++arrives; r.fin = g.t; r.air = 0; r.pont = null; if (r !== p) { r.st = 'fini'; r.but = [P.xF + [-58, 58, -30][riv.indexOf(r)], P.yF - 44 - riv.indexOf(r) * 6]; return; }
     const tps = Math.round(Math.max(0, 70 - g.t) * 90); g.pts += PRIME[r.rang] + tps; base = g.pts; r.st = 'marche'; r.t = 0; r.k = 0; r.z = 0; joy.on = false; g.fini = true; g.temps = g.t;
+    if (r.rang === 1) env.feat?.();
     dis(r.rang === 1 ? 'Premier !' : `${RANG[r.rang]} sur 4`, r.rang === 1 ? '#fff0a8' : WH, 1.4); env.side(RANG[r.rang]); env.score(base); r.rang === 1 ? snd.win() : snd.good(); fx.burst(sx(r.x), sy(r.y) - 30, [JA, CO, WH, BL, VI], 34, { sp: 330, r: 5, up: 200, life: 0.9 }); fx.shake(5); env.vib([20, 40, 30]);
   }
   // Escalier final : chaque planche restante est une marche, et chaque marche monte le multiplicateur.

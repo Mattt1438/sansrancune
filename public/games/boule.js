@@ -153,7 +153,7 @@ export function create(env) {
     const X = 200 + (o.x - camx), Y = YB - g.alt - 6; fx.burst(X, Y, [WH, '#cfe6fb', '#a9cdf0'], big ? 16 : 6, { sp: big ? 210 : 120, r: big ? 7 : 4, up: 90, g: 420, life: 0.5 }); if (o.h >= 90) fx.burst(X, Y - 30, [o.col, dark(o.col === WH ? BO : o.col, 0.2), JA], 12, { sp: 260, r: 5, up: 140, g: 520, life: 0.7 });
     if (o.k === 'eglise') [0, 0.28, 0.56].forEach(at => { snd.tone(523, 0.9, { v: 0.12, at }); snd.tone(1318, 0.6, { v: 0.05, at }); });
     if (o.k !== 'rocher' || o.h < g.r) { const dx = clamp((o.x - g.x) / R, -0.8, 0.8), n = Math.hypot(dx, 0.35, 0.7); colle.push({ k: o.k, col: o.col, h: Math.min(o.h, g.r * 1.05), s: Math.min(1, g.r * 1.05 / o.h), v: [dx / n, -0.35 / n, 0.7 / n], r: g.r, ph: o.ph }); if (colle.length > 30) colle.shift(); }
-    while (palier.length && T[palier[0][0]][0] <= g.r * 2) { const [k, s] = palier.shift(); dire(s, '#ffe27a'); snd.good(); fx.ring(200 + g.x - camx, YB - rp(), WH, rp(), rp() + 120, 0.5, 12); }
+    while (palier.length && T[palier[0][0]][0] <= g.r * 2) { const [k, s] = palier.shift(); env.feat?.(); dire(s, '#ffe27a'); snd.good(); fx.ring(200 + g.x - camx, YB - rp(), WH, rp(), rp() + 120, 0.5, 12); }
   }
   const lacher = (n, force) => { for (let i = 0; i < n && colle.length; i++) { const [q] = colle.splice(Math.random() * colle.length | 0, 1); jeter(q, force); } };
   const jeter = (q, f = 1) => deb.push({ ...q, p: g.p, x: g.x + q.v[0] * rp(), alt: rp() * (1 + q.v[1]) + g.alt, vp: g.v * (0.3 + Math.random() * 1.1) * f, vx: (Math.random() - 0.5) * 460 * f + q.v[0] * 160, va: (240 + Math.random() * 330) * f, rot: Math.random() * TAU, vr: (Math.random() - 0.5) * 14, t: 0, z: g.z });
