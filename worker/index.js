@@ -44,8 +44,8 @@ async function route(req, env, path, ctx) {
     if (twin && b.claim !== true) throw new Refus(409, 'Ce nom est déjà pris.');
     if (twin) {
       await env.DB.batch([
-        q(`INSERT INTO scores (day, player, game, first, best, tries, time) SELECT day, ?1, game, first, best, tries, time FROM scores WHERE player = ?2
-          ON CONFLICT (day, player) DO UPDATE SET best = max(best, excluded.best), tries = tries + excluded.tries, time = time + excluded.time WHERE game = excluded.game`, twin.id, me),
+        q(`INSERT INTO scores (day, player, game, first, best, tries, time, feat) SELECT day, ?1, game, first, best, tries, time, feat FROM scores WHERE player = ?2
+          ON CONFLICT (day, player) DO UPDATE SET feat = max(feat, excluded.feat), best = max(best, excluded.best), tries = tries + excluded.tries, time = time + excluded.time WHERE game = excluded.game`, twin.id, me),
         q('DELETE FROM scores WHERE player = ?', me), q('UPDATE feedback SET player = ? WHERE player = ?', twin.id, me),
         q('UPDATE ideas SET player = ? WHERE player = ?', twin.id, me), q('UPDATE comments SET player = ? WHERE player = ?', twin.id, me), q('UPDATE OR IGNORE votes SET player = ? WHERE player = ?', twin.id, me), q('DELETE FROM votes WHERE player = ?', me), q('UPDATE OR IGNORE gouts SET player = ? WHERE player = ?', twin.id, me), q('DELETE FROM gouts WHERE player = ?', me),
         q('UPDATE devices SET player = ? WHERE player = ?', twin.id, me), q('UPDATE subs SET player = ? WHERE player = ?', twin.id, me),
@@ -69,7 +69,32 @@ async function route(req, env, path, ctx) {
   }
   const player = await q('SELECT name, grimace FROM players WHERE id = ?', me).first();
   if (!player) throw new Refus(401, 'Joueur inconnu.');
-  if (key === 'GET /me') { const [d, g] = await Promise.all([q('SELECT day, game, first, best, tries, time FROM scores WHERE player = ?', me).all(), q('SELECT game, up FROM gouts WHERE player = ?', me).all()]); return { ...player, days: d.results, gouts: Object.fromEntries(g.results.map(r => [r.game, !!r.up])) }; }
+  if ((m = /^GET \/badges\/(\d{8})$/.exec(key))) {
+    const day = +m[1];
+    if (!isDay(day) || jour(day) > Date.now() / 864e5 + 0.6) throw new Refus(400, 'Jour invalide.');
+    const [social, standings, history] = await Promise.all([
+      q(`SELECT (SELECT count(*) FROM votes v JOIN ideas i ON i.id=v.idea WHERE v.player=?1 AND i.player<>?1) AS votes,
+        EXISTS(SELECT 1 FROM idees WHERE player=?1 AND statut IN ('acceptee','faite')) AS idea,
+        EXISTS(SELECT 1 FROM scores a JOIN scores b ON a.day=b.day AND a.game=b.game AND a.best=b.best+1
+          WHERE a.player=?1 AND a.day<?2) AS edge`, me, day).first(),
+      q(`SELECT r.game, sum(r.rang=1) AS wins, max(r.rang<=3 AND r.n>=5) AS podium,
+          max(r.rang=1 AND rival.best>0 AND 4*mine.best>=5*rival.best) AS dominant
+        FROM rangs r JOIN scores mine ON mine.day=r.day AND mine.player=r.player
+        JOIN (SELECT day, max(best) AS best FROM scores WHERE player<>?1 AND day<?2 GROUP BY day) rival ON rival.day=r.day
+        WHERE r.player=?1 AND r.day<?2 AND r.n>1 GROUP BY r.game`, me, day).all(),
+      q('SELECT * FROM rangs WHERE day>=? AND day<? ORDER BY day', OPENING, seasonOf(day).from).all(),
+    ]);
+    const seasons = new Map();
+    for (const row of history.results) {
+      const s = seasonOf(row.day);
+      if (!seasons.has(s.no)) seasons.set(s.no, { s, rows: [] });
+      seasons.get(s.no).rows.push(row);
+    }
+    const crown = [...seasons.values()].some(({ s, rows }) => couronne(bilan(rows, s)).some(p => p.player === me));
+    const byGame = key => Object.fromEntries(standings.results.filter(r => r[key]).map(r => [r.game, r[key]]));
+    return { ...social, crown, wins: byGame('wins'), podium: byGame('podium'), dominant: byGame('dominant') };
+  }
+  if (key === 'GET /me') { const [d, g] = await Promise.all([q('SELECT day, game, first, best, tries, time, feat FROM scores WHERE player = ?', me).all(), q('SELECT game, up FROM gouts WHERE player = ?', me).all()]); return { ...player, days: d.results, gouts: Object.fromEntries(g.results.map(r => [r.game, !!r.up])) }; }
 
   // « Ce jeu te plaît ? » : { gouts: { jeu: true | false } }. Un nouvel avis remplace l'ancien.
   if (key === 'PUT /gouts') {
@@ -114,9 +139,9 @@ async function route(req, env, path, ctx) {
       if (typeof b.game !== 'string' || !GAME.test(b.game)) throw new Refus(400, 'Jeu invalide.');
       const first = int(b.first, 0, 1e7);
       // Idempotent : renvoyer un résultat ne change rien, et le premier score est définitif.
-      return q(`INSERT INTO scores (day, player, game, first, best, tries, time) VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT (day, player) DO UPDATE SET best = max(best, excluded.best), tries = max(tries, excluded.tries), time = max(time, excluded.time)
-        WHERE game = excluded.game AND (excluded.best > best OR excluded.tries > tries OR excluded.time > time)`, b.day, me, b.game, first, int(b.best, first, 1e7), int(b.tries, 1, 1e5), int(b.time, 0, 172800));
+      return q(`INSERT INTO scores (day, player, game, first, best, tries, time, feat) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (day, player) DO UPDATE SET feat = max(feat, excluded.feat), best = max(best, excluded.best), tries = max(tries, excluded.tries), time = max(time, excluded.time)
+        WHERE game = excluded.game AND (excluded.best > best OR excluded.tries > tries OR excluded.time > time OR excluded.feat > feat)`, b.day, me, b.game, first, int(b.best, first, 1e7), int(b.tries, 1, 1e5), int(b.time, 0, 172800), b.feat ? 1 : 0);
     };
     // Une journée refusée (horloge déréglée) ne doit pas bloquer les autres : on dit lesquelles sont gardées.
     const rows = [], kept = []; let refus;
@@ -143,18 +168,19 @@ async function route(req, env, path, ctx) {
       FROM rangs r JOIN scores s ON s.day = r.day AND s.player = r.player JOIN players p ON p.id = r.player
       WHERE r.day = ?2 ORDER BY r.rang, p.name LIMIT 100`, me, +m[1]).all();
     // `votes` : idées qui attendent le vote du joueur (pastille de l'accueil). `idea` : la plus ancienne, proposée en fin de partie.
-    const { n = 0, ...idea } = await q('SELECT i.id, de AS name, texte AS text, count(*) OVER () AS n FROM idees i WHERE statut = ?1 AND player <> ?2 AND NOT EXISTS (SELECT 1 FROM votes WHERE idea = i.id AND player = ?2) ORDER BY i.id LIMIT 1', 'vote', me).first() || {};
+    const cursor = Number(new URL(req.url).searchParams.get('after')), after = Number.isSafeInteger(cursor) ? cursor : 0;
+    const { n = 0, ...idea } = await q('SELECT i.id, de AS name, texte AS text, count(*) OVER () AS n FROM idees i WHERE statut = ?1 AND player <> ?2 AND NOT EXISTS (SELECT 1 FROM votes WHERE idea = i.id AND player = ?2) ORDER BY (i.id > ?3) DESC, i.id LIMIT 1', 'vote', me, after).first() || {};
     // `wins` : victoires des journées finies avant celle-ci. `last` : la dernière. ponytail: relit tous les scores, garder un total par joueur au-delà de quelques milliers de lignes.
     const wins = m[1].startsWith('records/') ? [] : (await q(`SELECT p.name, count(*) AS n, max(v.day) AS last, v.player = ?1 AS me FROM victoires v JOIN players p ON p.id = v.player
       WHERE v.day < ?2 GROUP BY v.player ORDER BY n DESC, last DESC LIMIT 100`, me, +m[1]).all()).results;
-    if (m[1].startsWith('records/')) return { rows: results.map(r => ({ ...r, me: !!r.me })), votes: n, idea: n ? idea : null, wins: [] };
+    if (m[1].startsWith('records/')) return { rows: results.map(r => ({ ...r, me: !!r.me })), votes: n, idea: n && idea.id > after ? idea : null, wins: [] };
     // `crown` et `prix` : la saison d'avant. `race` : la course en cours, sans la journée du jour. Les règles sont dans points.js.
     // ponytail: relit deux saisons à chaque fois, garder le résultat des saisons finies au-delà de quelques dizaines de joueurs.
     const day = +m[1], s = seasonOf(day), old = s.no > 1 ? seasonOf(numDay(jour(s.from) - 1)) : null, court = l => l.map(p => ({ name: p.name, n: p.n, me: p.player === me }));
     const [avant, encours] = await Promise.all([old ? rangs(q, old) : [], rangs(q, s)]), crown = old ? court(couronne(bilan(avant, old))) : [], race = court(bilan(encours, s, day - 1).filter(p => p.n));
     const gagnes = old && auxPoints(old) && crown.length ? prix(avant, (await q('SELECT victim AS player, count(*) AS n FROM tartes WHERE day BETWEEN ? AND ? GROUP BY victim', old.from, old.to).all()).results, { ...old, mi: numDay(jour(old.from) + (old.total >> 1) - 1) }).map(p => ({ id: p.id, n: p.n, qui: court(p.qui) })) : [];
     const tarte = await q('SELECT p.name, t.quoi FROM tartes t JOIN players p ON p.id = t.player WHERE t.victim = ? AND t.day = ? AND t.seen = 0 ORDER BY t.id DESC LIMIT 1', me, day).first();
-    return { rows: results.map(r => ({ ...r, me: !!r.me })), votes: n, idea: n ? idea : null, wins: wins.map(w => ({ ...w, me: !!w.me })), crown, race, tarte, prix: gagnes };
+    return { rows: results.map(r => ({ ...r, me: !!r.me })), votes: n, idea: n && idea.id > after ? idea : null, wins: wins.map(w => ({ ...w, me: !!w.me })), crown, race, tarte, prix: gagnes };
   }
   // Classement de la saison en cours. `move` : places gagnées hier. `auj` : points de la journée en cours, provisoires.
   if ((m = /^GET \/saison\/(\d{8})$/.exec(key))) {
@@ -166,7 +192,7 @@ async function route(req, env, path, ctx) {
   if (key === 'GET /ideas') {
     const [ideas, comments] = await env.DB.batch([
       q(`SELECT i.id, de AS name, texte AS text, pour, contre, statut, ends - unixepoch() AS "left", i.player = ?1 AS me, v.yes AS vote
-        FROM idees i LEFT JOIN votes v ON v.idea = i.id AND v.player = ?1 ORDER BY statut = 'vote' DESC, i.id DESC LIMIT 50`, me),
+        FROM idees i LEFT JOIN votes v ON v.idea = i.id AND v.player = ?1 ORDER BY (statut = 'vote' AND i.player <> ?1 AND v.yes IS NULL) DESC, statut = 'vote' DESC, i.id DESC LIMIT 50`, me),
       q('SELECT c.idea, p.name, c.text FROM comments c JOIN players p ON p.id = c.player ORDER BY c.id')]);
     return { ideas: ideas.results.map(i => ({ ...i, me: !!i.me, comments: comments.results.filter(c => c.idea === i.id).map(({ name, text }) => ({ name, text })) })) };
   }

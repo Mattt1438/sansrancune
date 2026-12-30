@@ -200,7 +200,7 @@ export function create(env) {
     if (nb(k) >= 3) {
       const it = live().filter(i => i.k === k).slice(0, 3), n = Math.min(g.suite, 3), val = vaut(k); it.forEach(i => { i.out = true; });
       const q = { it, k, val, n, ord: false }; if (g.cmd?.k === k) { q.ord = true; g.cmd = null; g.cmdT = 3; g.livre++; g.assis = g.vexe = false; }
-      g.suite++; g.trios++; if (n) g.doubles++; g.mieux = Math.max(g.mieux, val); g.grp.push(q); add(val);
+      g.suite++; g.trios++; if (n) { g.doubles++; env.feat?.(); } g.mieux = Math.max(g.mieux, val); g.grp.push(q); add(val);
     } else g.suite = 0;
     const prets = [...new Set(live().map(i => i.k))].filter(k => nb(k) === 2 && g.tas.some(b => b.k === k && !b.gel && libre(b)));
     if (!g.conseil && !g.doubles && !g.suite && prets.length > 1) { g.conseil = true; say('Deux paires prêtes !', 'Finis-les d’affilée', 25, 1.9); }

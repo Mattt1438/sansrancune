@@ -173,7 +173,7 @@ export function create(env) {
     t.cars.forEach((q, i) => g.junk.push({ c: t.c, x, y: y - 10, vx: (200 - x) * 0.5 + (Math.random() - 0.5) * 220, vy: -430 - i * 70, r: 0, w: (Math.random() - 0.5) * 14, s: 1, lead: !i, vite: q.vite }));
   }
   function inside(t, { x, y }) {         // chaque wagon de plus vaut plus que le précédent
-    const i = t.in, k = t.c, fin = i === t.cars.length - 1, n = (10 + Math.min(g.serie + !i, 10)) * FOIS[i] + (t.cars[i].vite ? PRIME : 0); g.livres++; add(n); t.gain = (t.gain || 0) + n; (stn[k] ??= {}).hop = 1; g.joy = 1;
+    const i = t.in, k = t.c, fin = i === t.cars.length - 1, n = (10 + Math.min(g.serie + !i, 10)) * FOIS[i] + (t.cars[i].vite ? PRIME : 0); g.livres++; if (g.livres >= 20) env.feat?.(); add(n); t.gain = (t.gain || 0) + n; (stn[k] ??= {}).hop = 1; g.joy = 1;
     if (!i) { g.serie++; g.best = Math.max(g.best, g.serie); g.done++; g.longs[t.cars.length]++; }
     if (fin) fx.text(clamp(x, 44, 356), y - 44, '+' + nf(t.gain), '#ffffff', 18 + i * 5, 0.9);   // un seul total par train
     snd.note(Math.min(g.serie, 9) + i * 2, { d: 0.2 }); fx.burst(x, y - 14, [COL[k], light(COL[k], 0.5), '#ffffff'], 7 + i * 4, { sp: 150 + i * 40, r: 4 }); env.vib(10 + i * 6);
