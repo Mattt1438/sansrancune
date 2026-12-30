@@ -11,7 +11,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const S = load(); Snd.muted = S.muted;
 const persist = () => save(S);
-const VERSION = '30';
+const VERSION = '31';
 const TAB = Math.random();               // distingue les onglets ouverts en même temps
 let day = today(), game = GAMES[gameOf(day)], boardDay = day, vue = 'jour', records = false;   // vue : jour, saison ou records
 const val = (n, g = game) => nf(n) + (g.unit ? ' ' + g.unit : '');   // espace insécable
@@ -51,7 +51,7 @@ async function pull() {
   for (const [id, up] of Object.entries(gouts)) if (S.gouts[id]?.sent !== false) S.gouts[id] = { up, sent: true };
   for (const { day: d, ...r } of days) {
     const l = S.days[d]; if (l && l.game !== r.game) continue;
-    S.days[d] = !l || l.sent ? { ...r, sent: true } : { game: r.game, first: r.first, feat: r.feat || l.feat, positive: r.positive || l.positive, best: Math.max(r.best, l.best), tries: Math.max(r.tries, l.tries), time: Math.max(r.time, l.time), sent: false };
+    S.days[d] = !l || l.sent ? { ...r, sent: true } : { game: r.game, first: r.first, feat: r.feat || l.feat, best: Math.max(r.best, l.best), tries: Math.max(r.tries, l.tries), time: Math.max(r.time, l.time), sent: false };
   }
   persist(); if (!run) stats();
 }
@@ -366,7 +366,7 @@ function welcome() {
 /* ---------- Quoi de neuf : montré une fois à chaque joueur après une mise à jour ---------- */
 // Une ligne par nouveauté, la plus récente en haut : [VERSION qui l'apporte, titre, explication]. Qui a sauté des versions voit tout ce qu'il a manqué.
 const NEWS = [
-  [30, '400 badges à gagner', 'Touche la médaille pour découvrir 13 badges par jeu et 10 badges communs. Les défis de précision comptent dès cette mise à jour.'],
+  [31, '400 badges à gagner', 'Touche la médaille pour découvrir 13 badges par jeu et 10 badges communs. Les défis de précision comptent dès cette mise à jour.'],
   [28, 'Boîte à idées', 'Après 3 jours, une seule voix suffit pour trancher. Seules les idées sans vote restent ouvertes.'],
   [27, 'La boîte à idées', 'Vote sur les propositions des autres, suis tes idées et retrouve les résultats dans l’historique.'],
   [26, 'Victoire partagée', 'Dès le 29 décembre, même score, même place ! Deux premiers gagnent chacun 5 points et une victoire. Le joueur suivant est troisième.'],

@@ -228,8 +228,19 @@ test('couronne : le plus de points de la saison d’avant, lancement compris, sa
   db.prepare('UPDATE scores SET best = 89 WHERE player = ? AND day = 20270119').run('b');
   db.prepare('INSERT INTO ideas (player, text, ends) VALUES (?, ?, 0)').run(hash, 'Un défi');
   db.exec("INSERT INTO votes VALUES (1, 'b', 1)");
-  const response = await worker.fetch(new Request('https://x.test/api/badges/20270120', { headers: { authorization: 'Bearer ' + tok } }), { DB, LIMIT: { limit: async () => ({ success: true }) } }, {});
-  assert.deepEqual(await response.json(), { votes: 0, idea: 1, edge: 1, crown: true, wins: { essaim: 2 } });
+  const honors = async () => (await worker.fetch(new Request('https://x.test/api/badges/20270120', { headers: { authorization: 'Bearer ' + tok } }), { DB, LIMIT: { limit: async () => ({ success: true }) } }, {})).json();
+  assert.deepEqual(await honors(), { votes: 0, idea: 1, edge: 1, crown: true, wins: { essaim: 2 }, podium: {}, dominant: { essaim: 1 } });
+  const put = db.prepare("INSERT INTO scores (day, player, game, first, best, tries, time) VALUES (20270110, ?, 'golf', 0, ?, 1, 1)");
+  for (const [id, score] of [[hash, 100], ['b', 120], ['c', 110], ['d', 100]]) put.run(id, score);
+  assert.equal((await honors()).podium.golf, undefined);
+  put.run('e', 80);
+  assert.equal((await honors()).podium.golf, 1); // troisième ex æquo
+  for (const [best, expected] of [[149, undefined], [150, 1], [120, undefined]]) {
+    db.prepare('UPDATE scores SET best=? WHERE day=20270110 AND player=?').run(best, hash);
+    assert.equal((await honors()).dominant.golf, expected);
+  }
+  db.exec("UPDATE scores SET best=0 WHERE day=20270110 AND player IN ('b','c','d','e')");
+  assert.equal((await honors()).dominant.golf, undefined);
 
 });
 
@@ -367,16 +378,18 @@ test('API', { skip: !API }, async t => {
   await joue(m1, 4); assert.equal((await tarte(m2)).quoi, 'tarte'); await joue(m2, 5); assert.equal(await tarte(m2), null);   // vengé avant de l'avoir vue : elle disparaît
 });
 
-test('badges : essais cumulés, premier score positif et sauvegarde', () => {
+test('badges : essais cumulés, classement et sauvegarde', () => {
   const s = load('{}'), game = 'lancer', day = 20261221;
   const earned = state => achievements(state, game).filter(b => b.earned).map(b => b.name);
   record(s, { day: 20261222, game: 'essaim', score: 100, time: 1800 });
   assert.deepEqual(earned(s), []);
   for (const score of [0, 10, 19]) record(s, { day, game, score, time: 100 });
-  assert.deepEqual(earned(s), ['Premier pas', 'Progression']);
+  assert.deepEqual(earned(s), ['Premier pas']);
   record(s, { day, game, score: 20, time: 100, feat: true });
   for (let i = 0; i < 6; i++) record(s, { day: 20270126, game, score: 1, time: i ? 1 : 195 });
-  assert.deepEqual(earned(load(JSON.stringify(s))), ['Premier pas', 'Accro', 'En rythme', 'Progression', 'Exploit', 'Angle idéal']);
+  assert.deepEqual(earned(s), ['Premier pas', 'Accro', 'En rythme', 'Angle idéal']);
+  s.honors = { podium: { lancer: 1 }, dominant: { lancer: 1 } };
+  assert.deepEqual(earned(load(JSON.stringify(s))), ['Premier pas', 'Accro', 'En rythme', 'Sur le podium', 'Domination', 'Angle idéal']);
 });
 
 test('400 badges : le dernier exige les 399 autres', () => {
@@ -384,11 +397,11 @@ test('400 badges : le dernier exige les 399 autres', () => {
   assert.deepEqual(Object.keys(challenges).sort(), Object.keys(GAMES).filter(id => !enEssai(id)).sort());
   assert.equal(all().length, 400);
   assert.equal(all().some(b => b.earned), false);
-  s.honors = { wins: {}, edge: true, crown: true, idea: true, votes: 9 };
+  s.honors = { wins: {}, podium: {}, dominant: {}, edge: true, crown: true, idea: true, votes: 9 };
   for (let i = 0; i < 30; i++) {
     const d = numDay(dayNum(20261221) + i), game = gameOf(d);
     s.days[d] = { game, tries: 100, time: 3600, first: 1, best: 100000, feat: true };
-    s.honors.wins[game] = 3;
+    s.honors.wins[game] = 3; s.honors.podium[game] = s.honors.dominant[game] = 1;
     assert.equal(achievements(s, game).length, 13);
     assert.match(readFileSync(new URL('../public/games/' + game + '.js', import.meta.url), 'utf8'), /env\.feat/);
   }

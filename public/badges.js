@@ -39,12 +39,9 @@ function badge(name, goal, value, max = 1, rarity = 'bronze', unit = '') {
 }
 
 export function achievements(s, game) {
-  let tries = 0, time = 0, best = 0, improved = false, doubled = false, feat = false;
+  let tries = 0, time = 0, best = 0, feat = false;
   for (const r of Object.values(s.days)) if (r.game === game) {
     tries += r.tries; time += r.time; best = Math.max(best, r.best);
-    improved ||= r.best > r.first;
-    const first = r.first || r.positive;
-    doubled ||= first > 0 && r.best >= 2 * first;
     feat ||= !!r.feat;
   }
   const wins = s.honors?.wins?.[game] || 0;
@@ -57,8 +54,8 @@ export function achievements(s, game) {
     badge('Obsession', 'Faire 100 parties', tries, 100, 'or'),
     badge('En rythme', 'Jouer 10 minutes', time, 600, 'argent', 's'),
     badge('Marathonien', 'Jouer 1 heure', time, 3600, 'or', 's'),
-    badge('Progression', 'Battre ton premier score du jour', improved),
-    badge('Exploit', 'Doubler ton premier score non nul du jour', doubled, 1, 'argent'),
+    badge('Sur le podium', 'Finir dans le top 3 sur au moins 5 joueurs', !!s.honors?.podium?.[game], 1, 'argent'),
+    badge('Domination', 'Gagner avec au moins 25 % d’avance sur le deuxième (score non nul)', !!s.honors?.dominant?.[game], 1, 'or'),
     badge('Champion', 'Gagner une journée', wins, 1, 'or'),
     badge('Légende', 'Gagner 3 journées', wins, 3, 'diamant'),
     badge(a, 'Atteindre ' + low + ' ' + unit, best, low),
