@@ -418,3 +418,21 @@ test('400 badges : le dernier exige les 399 autres', () => {
   delete s.days[20270101];
   assert.ok(collection(s).global.slice(0, 3).every((b, i) => b.earned === (i === 1)));
 });
+
+test('migration 0017 : seule l’idée acceptée des badges passe à faite', () => {
+  const db = new DatabaseSync(':memory:'), dir = new URL('../worker/migrations/', import.meta.url);
+  const file = '0017_idee_badges.sql';
+  for (const f of readdirSync(dir).sort()) if (f < file) db.exec(readFileSync(new URL(f, dir), 'utf8'));
+  const apply = () => db.prepare(readFileSync(new URL(file, dir), 'utf8')).run().changes;
+  db.exec(`INSERT INTO ideas (id, player, text, ends) VALUES
+    (2, 'a', 'Autre proposition', 0), (3, 'a', 'Des badges (achievements)', 0);
+    INSERT INTO votes VALUES (2, 'b', 1), (3, 'b', 1)`);
+  assert.equal(apply(), 0);
+  db.exec("UPDATE ideas SET text = 'Des badges (achievements)' WHERE id = 2; UPDATE votes SET yes = 0 WHERE idea = 2");
+  assert.equal(apply(), 0);
+  db.exec('UPDATE votes SET yes = 1 WHERE idea = 2');
+  assert.equal(apply(), 1);
+  assert.equal(apply(), 0);
+  assert.deepEqual(db.prepare('SELECT statut FROM idees ORDER BY id').all().map(r => r.statut), ['faite', 'acceptee']);
+  db.close();
+});
