@@ -35,7 +35,7 @@ export function ever(s, game, except) {
 }
 // Ta place parmi les autres : `next` est le rival juste devant, ou le premier poursuivant si personne n'est devant. `gap` : l'écart, 0 à égalité.
 export function place(rows, best) {
-  const others = rows.filter(r => !r.me).sort((a, b) => b.best - a.best), ahead = others.filter(r => r.best > best), next = ahead.at(-1) || others[0];
+  const others = rows.filter(r => !r.me).sort((a, b) => b.best - a.best), ahead = others.filter(r => r.best > best), next = others.find(r => r.best === best) || ahead.at(-1) || others[0];
   return next ? { rank: ahead.length + 1, of: others.length + 1, next: next.name, gap: Math.abs(next.best - best) } : null;
 }
 export function today(d = new Date()) { return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }
