@@ -10,7 +10,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const S = load(); Snd.muted = S.muted;
 const persist = () => save(S);
-const VERSION = '26';
+const VERSION = '27';
 const TAB = Math.random();               // distingue les onglets ouverts en même temps
 let day = today(), game = GAMES[gameOf(day)], boardDay = day, vue = 'jour', records = false;   // vue : jour, saison ou records
 const val = (n, g = game) => nf(n) + (g.unit ? ' ' + g.unit : '');   // espace insécable
@@ -330,6 +330,7 @@ function welcome() {
 /* ---------- Quoi de neuf : montré une fois à chaque joueur après une mise à jour ---------- */
 // Une ligne par nouveauté, la plus récente en haut : [VERSION qui l'apporte, titre, explication]. Qui a sauté des versions voit tout ce qu'il a manqué.
 const NEWS = [
+  [27, 'La boîte à idées', 'Vote sur les propositions des autres, suis tes idées et retrouve les résultats dans l’historique.'],
   [26, 'Victoire partagée', 'Dès le 29 décembre, même score, même place ! Deux premiers gagnent chacun 5 points et une victoire. Le joueur suivant est troisième.'],
   [25, 'Comment battre ton record ?', 'Tape sur « ? » avant de jouer pour découvrir comment marquer des points et une astuce pour chaque jeu. Retrouve aussi l’aide en pause et après ta partie.'],
   [24, 'Badaboum !', 'Dans « S’entraîner », fais tourner la tour d’Octave et vise la couleur du boulet. Réunis quatre blocs en les faisant tomber pour déclencher une cascade !'],
@@ -373,42 +374,105 @@ function feedback(g, kind = 'jeu', back = close, draft = '') {
     try { if (text) await api('POST', '/feedback', { kind, game: g.id, rating: pouce ? up ? 3 : 1 : null, text, ...(kind === 'bug' && { context: `${VERSION} ${innerWidth}x${innerHeight} ${navigator.userAgent}`.slice(0, 300) }) }); back(); toast('Merci, c’est noté.'); }
     catch (x) { err.textContent = x.status ? x.message : 'Pas de réseau. Ton texte reste ici, réessaie dans un instant.'; }
     ok.disabled = false;
-  } }, kinds(kind, k => k === 'idee' ? ideas(g, back, area.value) : set(k)), rate, area, note, err, ok);
+  } }, kinds(kind, k => k === 'idee' ? ideas(g, text => feedback(g, kind, back, text), area.value) : set(k)), rate, area, note, err, ok);
   set(kind); sheet(el('h2', { textContent: 'Ton avis' }), el('p', { textContent: g.name }), f, btn('Annuler', back, 'link'));
 }
 const badge = n => { $('fbBtn').classList.toggle('new', n > 0); $('fbBtn').ariaLabel = n > 0 ? 'Voter pour une idée' : 'Donner un avis'; };
 const VERDICT = { acceptee: 'Acceptée', refusee: 'Refusée', faite: 'C’est en ligne' };
-const leftOf = s => s >= 86400 ? `encore ${Math.round(s / 86400)} j` : s >= 3600 ? `encore ${Math.round(s / 3600)} h` : 'moins d’une heure';
-// La boîte à idées : proposer, voter pendant 3 jours, commenter. Le serveur compte et rend le verdict.
+const ideaIcons = {
+  back: 'M20 12H4m7-7-7 7 7 7',
+  time: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2',
+  talk: 'M7 19l-4 3 1-6A9 8 0 1 1 7 19Z',
+  thumb: 'M7 10H3v11h4zm0 0 5-8q4 0 2 7h5q3 0 2 4l-2 7q-.3 1-2 1H7',
+};
+function ideaIcon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(svg.namespaceURI, 'path');
+  path.setAttribute('d', ideaIcons[name]); svg.append(path); return svg;
+}
+const leftOf = s => s >= 86400 ? `${Math.round(s / 86400)} j` : s >= 3600 ? `${Math.round(s / 3600)} h` : s > 0 ? '< 1 h' : 'Vote prolongé';
+function ideaResults(i) {
+  const n = i.pour + i.contre;
+  if (!n) return el('p', { textContent: 'Aucun vote pour le moment.' });
+  const fill = el('div'); fill.style.width = 100 * i.pour / n + '%';
+  return el('div', { className: 'result' }, el('div', {}, fill), el('span', {}, i.pour + ' pour'), el('span', {}, i.contre + ' contre'));
+}
+// Le serveur compte et rend le verdict. Filtrer sans détruire les brouillons.
 async function ideas(g, back = close, draft = '') {
   if (!S.name) return welcome();
   const err = el('p', { className: 'err', role: 'alert' }), list = el('ul', { className: 'ideas' }, el('li', { textContent: 'Chargement…' }));
-  const area = el('textarea', { rows: 2, maxLength: 500, placeholder: KINDS.idee[1], ariaLabel: 'Ton idée', value: draft });
+  const area = el('textarea', { rows: 4, maxLength: 500, placeholder: KINDS.idee[1], ariaLabel: 'Ton idée', value: draft });
   // Un seul envoi à la fois ; en cas d'échec, le texte reste.
   const send = async (b, ...req) => { b.disabled = true; err.textContent = ''; try { await api(...req); return true; } catch (x) { err.textContent = x.status ? x.message : 'Pas de réseau. Réessaie dans un instant.'; err.scrollIntoView({ block: 'nearest' }); } finally { b.disabled = false; } };
   const card = (i, open) => {
-    const vote = yes => { const b = el('button', { type: 'button', textContent: yes ? `Pour ${i.pour}` : `Contre ${i.contre}`, onclick: async () => { if (await send(b, 'PUT', `/ideas/${i.id}/vote`, { yes })) refresh(`[data-id="${i.id}"] [aria-pressed=true]`); } }); b.setAttribute('aria-pressed', i.vote === +yes); return b; };
+    const vote = yes => {
+      const b = el('button', { type: 'button', onclick: async () => {
+        if (await send(b, 'PUT', `/ideas/${i.id}/vote`, { yes })) refresh(`[data-id="${i.id}"] [aria-pressed=true]`);
+      } }, ideaIcon('thumb'), yes ? `Pour ${i.pour}` : `Contre ${i.contre}`);
+      b.setAttribute('aria-pressed', i.vote === +yes); return b;
+    };
     const say = el('input', { maxLength: 300, required: true, placeholder: 'Ton commentaire', ariaLabel: 'Ton commentaire', enterKeyHint: 'send', autocomplete: 'off' }), ok = btn('Envoyer', null, 'soft');
-    const talk = el('details', { open }, el('summary', { textContent: i.comments.length ? `${i.comments.length} commentaire${i.comments.length > 1 ? 's' : ''}` : 'Commenter' }), ...i.comments.map(c => el('p', {}, el('b', { textContent: c.name }), ' ' + c.text)),
+    const talk = el('details', { open }, el('summary', {}, ideaIcon('talk'), i.comments.length ? `${i.comments.length} commentaire${i.comments.length > 1 ? 's' : ''}` : 'Commenter'), ...i.comments.map(c => el('p', {}, el('b', { textContent: c.name }), ' ' + c.text)),
       el('form', { onsubmit: async e => { e.preventDefault(); if (await send(ok, 'POST', `/ideas/${i.id}/comments`, { text: say.value })) { say.value = ''; refresh(`[data-id="${i.id}"] input`); } } }, say, ok));
-    const li = el('li', {}, el('p', { className: 'txt', textContent: i.text }), el('p', { className: 'by', textContent: `${i.me ? 'Ton idée' : 'De ' + i.name}, ${i.statut === 'vote' ? (i.left > 0 ? leftOf(i.left) : 'il manque des votes') : `${i.pour} pour, ${i.contre} contre`}` }),
-      i.statut !== 'vote' ? el('b', { className: 'verdict ' + i.statut, textContent: VERDICT[i.statut] }) : i.me ? el('p', { className: 'by', textContent: `${i.pour} pour, ${i.contre} contre. Les autres votent.` }) : el('div', { className: 'seg' }, vote(true), vote(false)), talk);
+    const active = i.statut === 'vote', name = i.me ? 'Toi' : i.name;
+    const avatar = el('span', { className: 'initial', ariaHidden: 'true' }, [...name][0]?.toUpperCase());
+    avatar.style.background = i.me ? '#dfcbff' : ['#afd7ff', '#ffcfb3', '#bdebd7'][name.codePointAt(0) % 3];
+    const status = active ? el('span', { className: 'deadline' + (i.left > 0 && i.left < 86400 ? ' soon' : '') }, ideaIcon('time'), leftOf(i.left))
+      : el('b', { className: 'verdict ' + i.statut }, VERDICT[i.statut]);
+    const li = el('li', {}, el('div', { className: 'author' }, avatar, el('b', {}, name), status),
+      el('p', { className: 'txt', textContent: i.text }),
+      active && !i.me ? el('div', { className: 'votes' }, vote(true), vote(false)) : ideaResults(i), talk);
     li.dataset.id = i.id; return li;
   };
+  let all = [], tab = 0, request = 0;
+  const empty = el('p'), tabs = chips([[0, 'En vote'], [1, 'Mes idées'], [2, 'Historique']], tab, k => { tab = k; filter(); list.scrollTop = 0; });
+  function filter() {
+    let count = 0;
+    all.forEach((i, j) => {
+      const show = tab === 1 ? i.me : tab === 0 ? i.statut === 'vote' : i.statut !== 'vote';
+      list.children[j].hidden = !show; if (show) count++;
+    });
+    tabs.firstChild.textContent = 'En vote · ' + all.filter(i => i.statut === 'vote').length;
+    empty.hidden = !f.hidden || count > 0;
+    empty.textContent = ['Aucun vote en cours. Lance une idée !', 'Tu n’as pas encore proposé d’idée.', 'Aucun vote terminé.'][tab];
+  }
   const refresh = async focus => {
     try {
-      await sync(); const all = (await api('GET', '/ideas')).ideas; if (!list.isConnected) return;
+      const id = ++request; await sync(); const data = await api('GET', '/ideas');
+      if (!list.isConnected || id !== request) return;
+      all = data.ideas;
       badge(all.filter(i => i.statut === 'vote' && !i.me && i.vote === null).length);
       const drafts = {}; for (const li of list.querySelectorAll('li[data-id]')) drafts[li.dataset.id] = [li.querySelector('details').open, li.querySelector('input').value];   // rien de ce qui est ouvert ou écrit ne se perd
-      list.replaceChildren(...all.length ? all.map(i => { const [open, txt] = drafts[i.id] || [false, ''], li = card(i, open); li.querySelector('input').value = txt; return li; }) : [el('li', { textContent: 'Aucune idée pour l’instant. Lance la première.' })]);
+      list.replaceChildren(...all.map(i => { const [open, txt] = drafts[i.id] || [false, ''], li = card(i, open); li.querySelector('input').value = txt; return li; })); filter();
       if (focus) list.querySelector(focus)?.focus({ preventScroll: true });
     } catch (x) { if (!list.querySelector('[data-id]')) list.replaceChildren(); err.textContent = x.status ? x.message : 'Hors ligne. Les idées reviendront avec le réseau.'; }
   };
-  const ok = btn('Proposer au vote'), f = el('form', { className: 'stack', onsubmit: async e => {
+  const rules = el('p', { hidden: true, className: 'note' }, 'Les autres ont 3 jours pour voter. Le vote se prolonge s’il manque des voix. Il faut au moins 2 pour et plus de pour que de contre.');
+  const help = el('button', { ariaLabel: 'Règles du vote', ariaExpanded: 'false', onclick: () => {
+    rules.hidden = !rules.hidden; help.ariaExpanded = String(!rules.hidden);
+  } }, '?');
+  function compose(on) {
+    f.hidden = !on; list.hidden = tabs.hidden = add.hidden = on;
+    empty.hidden = on || !!list.querySelector('li:not([hidden])');
+    title.textContent = on ? 'Proposer une idée' : 'La boîte à idées';
+    dlg.setAttribute('aria-label', title.textContent);
+    err.textContent = ''; (on ? area : add).focus();
+  }
+  const title = el('h2', {}, 'La boîte à idées');
+  const exit = el('button', { ariaLabel: 'Retour', onclick: () => f.hidden ? back(area.value) : compose(false) }, ideaIcon('back'));
+  const add = btn('＋ Proposer une idée', () => compose(true));
+  const ok = btn('Proposer au vote'), f = el('form', { hidden: true, className: 'stack', onsubmit: async e => {
     e.preventDefault(); const text = area.value.trim(); if (!text) { err.textContent = 'Écris ton idée.'; return area.focus(); }
-    if (await send(ok, 'POST', '/ideas', { text })) { area.value = ''; toast('C’est parti. Les autres ont 3 jours pour voter.'); refresh(); }
-  } }, kinds('idee', k => k !== 'idee' && feedback(g, k, back, area.value)), area, el('p', { className: 'note', textContent: 'Les autres ont 3 jours pour voter, plus s’il manque des votes. Il faut au moins 2 pour, et plus de pour que de contre.' }), ok, err);
-  sheet(el('h2', { textContent: 'La boîte à idées' }), f, list, btn('Fermer', back, 'link')); await refresh();
+    if (await send(ok, 'POST', '/ideas', { text }) && f.isConnected) {
+      area.value = ''; compose(false); tabs.firstChild.click();
+      toast('C’est parti. Les autres ont 3 jours pour voter.'); refresh();
+    }
+  } }, area, ok);
+  empty.hidden = true;
+  sheet(el('div', { className: 'ideaBox' }, el('div', { className: 'ideaHead' }, exit, title, help), rules, tabs, err, f, list, empty, add));
+  if (draft) compose(true);
+  await refresh();
 }
 
 /* ---------- Partie ---------- */
@@ -490,7 +554,7 @@ function standing(r, back, spot) {
     catch (x) { if (x.status) { r.idea = null; box.remove(); } for (const b of seg.children) b.disabled = false; toast(x.status ? x.message : 'Pas de réseau. Réessaie dans un instant.'); }
   } });
   const seg = el('div', { className: 'seg' }, vote(true), vote(false));
-  const box = el('div', { className: 'ask' }, el('p', { className: 'by', textContent: `${i.name} propose` }), el('button', { type: 'button', className: 'txt', textContent: i.text, onclick: () => { r.idea = null; ideas(r.g, back); } }), seg);
+  const box = el('div', { className: 'ask' }, el('p', { className: 'by', textContent: `${i.name} propose` }), el('button', { type: 'button', className: 'txt', textContent: i.text, onclick: () => { r.idea = null; ideas(r.g, () => back()); } }), seg);
   return [...innerHeight < 700 ? [line] : haut, box];
 }
 function guide(g) {
