@@ -58,8 +58,8 @@ export async function remind(env, at = new Date()) {
   if (!due.length) return 0;
   const rows = (await env.DB.prepare('SELECT s.day, s.player, s.best, p.name FROM scores s JOIN players p ON p.id = s.player WHERE s.day >= ? ORDER BY s.best DESC').bind(Math.min(...due.map(s => s.day))).all()).results;
   const list = due.filter(s => !rows.some(r => r.player === s.player && r.day === s.day)).slice(0, 40).map(s => {
-    const top = rows.find(r => r.day === s.day);
-    return { ...s, msg: { title: 'Le jeu du jour t’attend', body: top ? `${top.name} mène avec ${nf(top.best)}. Tu laisses passer ça ?` : 'Personne n’a encore joué. À toi l’honneur.', tag: 'jour' } };
+    const [top, second] = rows.filter(r => r.day === s.day);
+    return { ...s, msg: { title: 'Le jeu du jour t’attend', body: top && second?.best === top.best ? `Égalité en tête à ${nf(top.best)}. À toi de jouer !` : top ? `${top.name} mène avec ${nf(top.best)}. Tu laisses passer ça ?` : 'Personne n’a encore joué. À toi l’honneur.', tag: 'jour' } };
   });
   if (!list.length) return 0;
   await env.DB.batch(list.map(s => env.DB.prepare('UPDATE subs SET reminded = ? WHERE endpoint = ?').bind(s.day, s.endpoint)));

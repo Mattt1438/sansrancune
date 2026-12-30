@@ -124,10 +124,12 @@ async function route(req, env, path, ctx) {
     if (!rows.length) throw refus;
     const last = list.filter(b => kept.includes(b.day)).reduce((a, b) => b.day > a.day ? b : a);   // seul le jour en cours peut doubler quelqu'un
     const old = (await q('SELECT best FROM scores WHERE day = ? AND player = ?', last.day, me).first())?.best ?? -1;
-    // Le meneur avant et après, dans la même transaction. Même ordre que la vue `victoires`.
-    const tete = q('SELECT s.player, p.name, p.grimace FROM scores s JOIN players p ON p.id = s.player WHERE s.day = ? ORDER BY s.best DESC, s.first DESC, s.tries, s.time, s.player LIMIT 1', last.day);
-    const res = await env.DB.batch([tete, ...rows, tete]), avant = res[0].results[0], pris = res.at(-1).results[0]?.player === me && avant?.player !== me;
-    const proie = pris && avant && dayNum(last.day) > now - 2 ? avant : null;   // une vieille journée envoyée en retard n'entarte personne
+    // Seul en tête après un dépassement, on peut viser l’unique rival détrôné.
+    const tete = q('SELECT r.player, p.name, p.grimace FROM rangs r JOIN players p ON p.id = r.player WHERE r.day = ? AND r.rang = 1', last.day);
+    const res = await env.DB.batch([tete, ...rows, tete]), avant = res[0].results, apres = res.at(-1).results;
+    const pris = apres.length === 1 && apres[0].player === me && !(avant.length === 1 && avant[0].player === me);
+    const doubles = avant.filter(r => r.player !== me);
+    const proie = pris && doubles.length === 1 && dayNum(last.day) > now - 2 ? doubles[0] : null;
     if (pris) await q('UPDATE tartes SET seen = 1 WHERE victim = ? AND day = ?', me, last.day).run();   // déjà vengé
     if (proie) await q('INSERT INTO tartes (victim, day, player) VALUES (?, ?, ?)', proie.player, last.day, me).run();
     if (last.best > old && env.VAPID) ctx.waitUntil(beaten(env, me, player, { ...last, old, proie: proie?.player }).catch(e => console.error(e)));
@@ -137,8 +139,9 @@ async function route(req, env, path, ctx) {
   if ((m = /^GET \/board\/(\d{8}|records\/[a-z]{2,20})$/.exec(key))) {
     const { results } = m[1].startsWith('records/') ? await q(`SELECT p.name, s.game, max(s.best) AS best, s.day, sum(s.tries) AS tries, sum(s.time) AS time, s.player = ?1 AS me
       FROM scores s JOIN players p ON p.id = s.player WHERE s.game = ?2 GROUP BY s.player ORDER BY best DESC, s.day LIMIT 100`, me, m[1].slice(8)).all()
-      : await q(`SELECT p.name, p.grimace, s.game, s.first, s.best, s.tries, s.time, s.player = ?1 AS me FROM scores s JOIN players p ON p.id = s.player
-      WHERE s.day = ?2 ORDER BY s.best DESC, s.first DESC, s.tries, s.time LIMIT 100`, me, +m[1]).all();
+      : await q(`SELECT p.name, p.grimace, s.game, s.first, s.best, s.tries, s.time, s.player = ?1 AS me, r.rang
+      FROM rangs r JOIN scores s ON s.day = r.day AND s.player = r.player JOIN players p ON p.id = r.player
+      WHERE r.day = ?2 ORDER BY r.rang, p.name LIMIT 100`, me, +m[1]).all();
     // `votes` : idées qui attendent le vote du joueur (pastille de l'accueil). `idea` : la plus ancienne, proposée en fin de partie.
     const { n = 0, ...idea } = await q('SELECT i.id, de AS name, texte AS text, count(*) OVER () AS n FROM idees i WHERE statut = ?1 AND player <> ?2 AND NOT EXISTS (SELECT 1 FROM votes WHERE idea = i.id AND player = ?2) ORDER BY i.id LIMIT 1', 'vote', me).first() || {};
     // `wins` : victoires des journées finies avant celle-ci. `last` : la dernière. ponytail: relit tous les scores, garder un total par joueur au-delà de quelques milliers de lignes.
