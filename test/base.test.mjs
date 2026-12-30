@@ -120,6 +120,7 @@ test('place du jour : le rival juste devant, sinon le poursuivant', () => {
   const rows = [{ name: 'A', best: 90 }, { name: 'B', best: 50 }, { name: 'Moi', best: 10, me: true }];   // la ligne du serveur peut être en retard : seul `best` compte
   assert.deepEqual(place(rows, 40), { rank: 3, of: 3, next: 'B', gap: 10 }); assert.deepEqual(place(rows, 60), { rank: 2, of: 3, next: 'A', gap: 30 });
   assert.deepEqual(place(rows, 100), { rank: 1, of: 3, next: 'A', gap: 10 }); assert.deepEqual(place(rows, 90), { rank: 1, of: 3, next: 'A', gap: 0 });
+  assert.deepEqual(place(rows, 50), { rank: 2, of: 3, next: 'B', gap: 0 });
   assert.equal(place(rows.slice(2), 10), null);
 });
 test('sauvegarde abîmée réparée', () => {
@@ -180,11 +181,33 @@ test('idées : verdict à la fin du vote, sans la voix de l’auteur', () => {
   assert.equal(db.prepare("INSERT INTO ideas (player, text) VALUES ('a', 'b') RETURNING ends - created AS d").get().d, 3 * 86400);
 });
 
-test('victoires : une par journée jouée à plusieurs, même ordre que le classement', () => {
+test('victoires : ancien départage avant le 29 décembre', () => {
   const db = new DatabaseSync(':memory:'), dir = new URL('../worker/migrations/', import.meta.url); for (const f of readdirSync(dir).sort()) db.exec(readFileSync(new URL(f, dir), 'utf8'));
   const s = db.prepare("INSERT INTO scores (day, player, game, first, best, tries, time) VALUES (?, ?, 'essaim', ?, ?, ?, 9)");
   for (const r of [[1, 'a', 5, 90, 9], [1, 'b', 80, 80, 1], [2, 'a', 5, 90, 1], [2, 'b', 6, 90, 9], [3, 'a', 5, 90, 3], [3, 'b', 5, 90, 2], [4, 'a', 9, 9, 1]]) s.run(...r);
   assert.deepEqual(db.prepare('SELECT day, player FROM victoires ORDER BY day').all().map(r => r.day + r.player), ['1a', '2b', '3b']);   // égalité : premier score, puis essais ; le jour 4, joué seul, ne compte pas
+});
+
+test('ex æquo du 29 décembre : rangs, points et victoires se partagent', async () => {
+  const { bilan } = await import('../public/points.js');
+  const db = new DatabaseSync(':memory:'), dir = new URL('../worker/migrations/', import.meta.url);
+  for (const f of readdirSync(dir).sort()) db.exec(readFileSync(new URL(f, dir), 'utf8'));
+  const add = db.prepare("INSERT INTO scores (day, player, game, first, best, tries, time) VALUES (?, ?, 'boule', ?, ?, ?, ?)");
+  for (const day of [20261228, 20261229]) {
+    add.run(day, 'a', 7097, 9682, 45, 2333);
+    add.run(day, 'b', 3531, 9682, 36, 2053);
+    add.run(day, 'c', 4000, 9000, 2, 130);
+  }
+  const wins = day => db.prepare('SELECT player FROM victoires WHERE day = ? ORDER BY player').all(day).map(r => r.player);
+  assert.deepEqual(wins(20261228), ['a']);
+  assert.deepEqual(wins(20261229), ['a', 'b']);
+  const scores = () => bilan(db.prepare('SELECT * FROM rangs WHERE day = 20261229 ORDER BY player').all(), seasonOf(20261229))
+    .map(p => [p.days[0].rang, p.n, p.wins]);
+  assert.deepEqual(scores(), [[1, 5, 1], [1, 5, 1], [3, 2, 0]]);
+  db.exec("UPDATE scores SET best = 9900 WHERE day = 20261229 AND player = 'c'");
+  assert.deepEqual(scores(), [[1, 5, 1], [2, 3, 0], [2, 3, 0]]);
+  assert.deepEqual(wins(20261229), ['c']);
+  db.close();
 });
 
 test('couronne : le plus de points de la saison d’avant, lancement compris, sans la journée en cours', async () => {
@@ -196,8 +219,8 @@ test('couronne : le plus de points de la saison d’avant, lancement compris, sa
   const gagne = (day, qui) => { for (const p of [hash, 'b', 'c']) sc.run(day, p, p === qui ? 90 : 10); };
   gagne(20261221, 'b'); for (const [d, q] of [[20261225, hash], [20261226, 'c'], [20270118, 'c'], [20270119, hash], [20270120, 'b'], [20270121, 'b'], [20270122, 'c']]) gagne(d, q);
   const vu = async d => { const r = await worker.fetch(new Request(`https://x.test/api/board/${d}`, { headers: { authorization: 'Bearer ' + tok } }), { DB, LIMIT: { limit: async () => ({ success: true }) } }, {}), j = await r.json(); assert.equal(r.status, 200, j.error); return [j.crown, j.race].map(l => l.map(w => w.name + w.n + (w.me ? '*' : '')).join(' ')); };
-  assert.deepEqual(await vu(20261222), ['', 'Bob5 Ana3* Cam2']); assert.deepEqual(await vu(20261226), ['', 'Ana8* Bob8 Cam4']); assert.deepEqual(await vu(20270119), ['', 'Cam14 Ana14* Bob12']);
-  assert.deepEqual(await vu(20270120), ['Ana24*', '']); assert.deepEqual(await vu(20270122), ['Ana24*', 'Bob10 Ana6* Cam4']); assert.deepEqual(await vu(20270219), ['Bob12', '']);   // la finale du 19 janvier compte double
+  assert.deepEqual(await vu(20261222), ['', 'Bob5 Ana3* Cam2']); assert.deepEqual(await vu(20261226), ['', 'Ana8* Bob8 Cam4']); assert.deepEqual(await vu(20270119), ['', 'Cam14 Ana14* Bob13']);
+  assert.deepEqual(await vu(20270120), ['Ana24*', '']); assert.deepEqual(await vu(20270122), ['Ana24*', 'Bob10 Ana6* Cam6']); assert.deepEqual(await vu(20270219), ['Bob13', '']);   // la finale du 19 janvier compte double
 });
 
 test('saison aux points : barème, cinq journées effacées, finale double, égalités, prix', async () => {
@@ -317,6 +340,12 @@ test('API', { skip: !API }, async t => {
   await call(m1, 'PUT', '/me', { name: 'Moi ' + u }); await call(m2, 'PUT', '/me', { name: 'Lui ' + u });
   assert.equal((await call(m1, 'PUT', '/grimace', { grimace: 'boxeur' })).ok, true); for (const bad of ['zut', 'toString', 3, null]) assert.equal((await call(m1, 'PUT', '/grimace', { grimace: bad })).status, 400);
   await joue(m1, 1); assert.equal((await call(m1, 'GET', `/board/${day}`)).rows[0].grimace, 'boxeur'); assert.equal((await call(m1, 'GET', '/me')).grimace, 'boxeur');
+  if (day >= 20261229) {
+    assert.equal((await joue(m2, 1)).tarte, null);
+    assert.equal(await tarte(m1), null);
+    assert.deepEqual((await call(m1, 'GET', `/board/${day}`)).rows.slice(0, 3).map(r => r.rang), [1, 1, 3]);
+    assert.deepEqual((await call(m1, 'GET', `/saison/${day}`)).rows.filter(r => r.me || r.name === 'Lui ' + u).map(r => r.auj), Array(2).fill(day === seasonOf(day).to ? 10 : 5));
+  }
   assert.deepEqual((await joue(m2, 2)).tarte, { day, name: 'Moi ' + u, grimace: 'boxeur' }); assert.equal((await joue(m2, 3)).tarte, null);   // déjà en tête : pas de deuxième tarte
   assert.deepEqual(await tarte(m1), { name: 'Lui ' + u, quoi: 'tarte' }); assert.equal(await tarte(m2), null);
   // Le lanceur choisit ensuite : seul son dernier lancer change, et plus rien une fois vu
