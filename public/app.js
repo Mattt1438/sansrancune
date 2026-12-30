@@ -1,3 +1,4 @@
+import { challenges, collection } from './badges.js';
 import { W, H, STEP, TAU, clamp, lerp, nf, rng, light, dark, fbm, label, Snd, Fx, vib } from './core.js';
 import { GAMES, SEASONS, gameOf, seasonOf, enEssai, seedOf, dayNum, numDay } from './games/index.js';
 import { AIDE } from './aide.js';
@@ -10,7 +11,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const S = load(); Snd.muted = S.muted;
 const persist = () => save(S);
-const VERSION = '27';
+const VERSION = '32';
 const TAB = Math.random();               // distingue les onglets ouverts en même temps
 let day = today(), game = GAMES[gameOf(day)], boardDay = day, vue = 'jour', records = false;   // vue : jour, saison ou records
 const val = (n, g = game) => nf(n) + (g.unit ? ' ' + g.unit : '');   // espace insécable
@@ -50,7 +51,7 @@ async function pull() {
   for (const [id, up] of Object.entries(gouts)) if (S.gouts[id]?.sent !== false) S.gouts[id] = { up, sent: true };
   for (const { day: d, ...r } of days) {
     const l = S.days[d]; if (l && l.game !== r.game) continue;
-    S.days[d] = !l || l.sent ? { ...r, sent: true } : { game: r.game, first: r.first, best: Math.max(r.best, l.best), tries: Math.max(r.tries, l.tries), time: Math.max(r.time, l.time), sent: false };
+    S.days[d] = !l || l.sent ? { ...r, sent: true } : { game: r.game, first: r.first, feat: r.feat || l.feat, best: Math.max(r.best, l.best), tries: Math.max(r.tries, l.tries), time: Math.max(r.time, l.time), sent: false };
   }
   persist(); if (!run) stats();
 }
@@ -221,6 +222,41 @@ function home() {
   $('sound').setAttribute('aria-label', S.muted ? 'Activer le son' : 'Couper le son');
   board();
 }
+function album(selected = game.id, back = close) {
+  const select = el('select', { ariaLabel: 'Jeu', className: 'badgeGame' }), list = el('div');
+  const summary = el('p'), status = el('small', { className: 'badgeStatus' });
+  const games = Object.keys(challenges).sort((a, b) => GAMES[a].name.localeCompare(GAMES[b].name, 'fr'));
+  function render(id) {
+    const groups = collection(S), all = Object.values(groups).flat();
+    const count = badges => badges.filter(b => b.earned).length;
+    summary.textContent = `${count(all)} sur ${all.length} · Parties du jour uniquement`;
+    select.replaceChildren(...['global', ...games].map(key => {
+      const name = key === 'global' ? 'Badges globaux' : GAMES[key].name;
+      return el('option', { value: key, selected: key === id, textContent: `${name} · ${count(groups[key])}/${groups[key].length}` });
+    }));
+    const show = () => list.replaceChildren(...groups[select.value].map((b, i) => {
+      const progress = b.unit === 's' ? clock(b.value) : `${b.value}/${b.max}`;
+      const title = i === 10 ? el('h3', {}, 'Défis du jeu') : null;
+      return el('div', {}, title, el('div', { className: 'medal ' + b.rarity + (b.earned ? ' earned' : '') },
+        el('span', { ariaHidden: 'true' }, b.earned ? '★' : '☆'),
+        el('div', {}, el('strong', {}, b.name), el('small', {}, b.goal),
+          b.earned ? null : el('progress', { value: b.value, max: b.max, ariaLabel: b.goal })),
+        el('b', {}, b.earned ? 'Gagné' : progress, el('small', {}, b.rarity))));
+    }));
+    select.onchange = show; show();
+  }
+  render(selected);
+  const exit = () => { if (back !== close) dlg.scrollTop = 0; back(); };
+  sheet(el('div', { className: 'badgeHead' }, el('h2', {}, 'Mes badges'), btn(back === close ? 'Fermer' : 'Retour', exit, 'link')),
+    summary, select, status, list);
+  dlg.scrollTop = 0;
+  if (S.name) sync().then(() => api('GET', '/badges/' + day)).then(h => {
+    S.honors = h; persist();
+    if (list.isConnected) render(select.value);
+  }).catch(() => { status.textContent = 'Hors ligne · Derniers résultats connus'; });
+}
+$('medals').onclick = () => album();
+
 function stats() {
   const r = S.days[day], played = r && r.game === game.id, old = ever(S, game.id, day);
   $('play').textContent = played ? 'Rejouer' : 'Jouer';
@@ -330,6 +366,9 @@ function welcome() {
 /* ---------- Quoi de neuf : montré une fois à chaque joueur après une mise à jour ---------- */
 // Une ligne par nouveauté, la plus récente en haut : [VERSION qui l'apporte, titre, explication]. Qui a sauté des versions voit tout ce qu'il a manqué.
 const NEWS = [
+  [32, 'À toi de voter', 'Retrouve les idées qui attendent ton vote sur l’accueil. Après une partie, « Plus tard » te permet de passer à la suivante au prochain essai.'],
+  [31, '400 badges à gagner', 'Touche la médaille pour découvrir 13 badges par jeu et 10 badges communs. Les défis de précision comptent dès cette mise à jour.'],
+  [28, 'Boîte à idées', 'Après 3 jours, une seule voix suffit pour trancher. Seules les idées sans vote restent ouvertes.'],
   [27, 'La boîte à idées', 'Vote sur les propositions des autres, suis tes idées et retrouve les résultats dans l’historique.'],
   [26, 'Victoire partagée', 'Dès le 29 décembre, même score, même place ! Deux premiers gagnent chacun 5 points et une victoire. Le joueur suivant est troisième.'],
   [25, 'Comment battre ton record ?', 'Tape sur « ? » avant de jouer pour découvrir comment marquer des points et une astuce pour chaque jeu. Retrouve aussi l’aide en pause et après ta partie.'],
@@ -377,7 +416,14 @@ function feedback(g, kind = 'jeu', back = close, draft = '') {
   } }, kinds(kind, k => k === 'idee' ? ideas(g, text => feedback(g, kind, back, text), area.value) : set(k)), rate, area, note, err, ok);
   set(kind); sheet(el('h2', { textContent: 'Ton avis' }), el('p', { textContent: g.name }), f, btn('Annuler', back, 'link'));
 }
-const badge = n => { $('fbBtn').classList.toggle('new', n > 0); $('fbBtn').ariaLabel = n > 0 ? 'Voter pour une idée' : 'Donner un avis'; };
+function badge(n) {
+  const b = $('pendingVotes');
+  b.hidden = !n;
+  b.textContent = n === 1 ? '1 idée à voter' : n + ' idées à voter';
+  $('fbBtn').classList.toggle('new', n > 0);
+  $('fbBtn').ariaLabel = n ? 'Voter pour une idée' : 'Donner un avis';
+}
+$('pendingVotes').onclick = () => ideas(game);
 const VERDICT = { acceptee: 'Acceptée', refusee: 'Refusée', faite: 'C’est en ligne' };
 const ideaIcons = {
   back: 'M20 12H4m7-7-7 7 7 7',
@@ -448,7 +494,7 @@ async function ideas(g, back = close, draft = '') {
       if (focus) list.querySelector(focus)?.focus({ preventScroll: true });
     } catch (x) { if (!list.querySelector('[data-id]')) list.replaceChildren(); err.textContent = x.status ? x.message : 'Hors ligne. Les idées reviendront avec le réseau.'; }
   };
-  const rules = el('p', { hidden: true, className: 'note' }, 'Les autres ont 3 jours pour voter. Le vote se prolonge s’il manque des voix. Il faut au moins 2 pour et plus de pour que de contre.');
+  const rules = el('p', { hidden: true, className: 'note' }, 'Les autres ont 3 jours pour voter. Sans vote, le délai se prolonge jusqu’à la première voix. Pour être acceptée, une idée doit avoir plus de pour que de contre.');
   const help = el('button', { ariaLabel: 'Règles du vote', ariaExpanded: 'false', onclick: () => {
     rules.hidden = !rules.hidden; help.ariaExpanded = String(!rules.hidden);
   } }, '?');
@@ -505,6 +551,7 @@ async function start(g = game, d = day, lab = false) {
   const fx = new Fx(), r = run = { g, day: d, lab, n: tries + 1, score: 0, time: 0, t: 0, on: false, over: 0, paused: false, acc: 0, fx, saved: 0 };
   r.env = {
     seed, base: base >>> 0, n: tries, rng: rng(seed), fx, snd: Snd, vib, pal: g.pal, view,
+    feat() { r.feat = true; },
     score(n) { n = Math.max(0, Math.round(n)); if (n === r.score) return; if (n > r.score) { const s = $('score'); s.classList.remove('up'); void s.offsetWidth; s.classList.add('up'); } r.score = n; $('score').textContent = nf(n); },
     side(s, low = false) { if (r.side === s + low) return; r.side = s + low; $('side').textContent = s; $('side').classList.toggle('low', low); },
     end(delay = 0.9) { if (!r.over) { r.over = Math.max(0.01, delay); keep(r); } },
@@ -524,18 +571,29 @@ function begin() { run.on = true; $('guide').hidden = true; $('ready').classList
   S.open = { day: run.day, game: run.g.id, score: 0, time: 0, tab: TAB }; persist();
   const r = run; navigator.locks?.request('sansrancune-partie', { mode: 'shared' }, () => new Promise(ok => { r.free = ok; })).catch(() => {});
 }
-const keep = r => { if (S.open && !r.lab) { S.open.score = r.score; S.open.time = Math.ceil(r.time); persist(); } };
+const keep = r => { if (S.open && !r.lab) { S.open.feat = r.feat; S.open.score = r.score; S.open.time = Math.ceil(r.time); persist(); } };
 function finish() {
   const r = run; if (!r || r.done) return; r.done = true; r.free?.();
   if (r.lab) return result(r, { lab: true });
-  const out = record(S, { day: r.day, game: r.g.id, score: r.score, time: Math.max(1, r.time) }); persist(); sync();
+  const before = collection(S);
+  const out = record(S, { day: r.day, game: r.g.id, score: r.score, feat: r.feat, time: Math.max(1, r.time) }); persist(); sync();
+  const after = collection(S);
+  const unlocked = id => after[id].filter((b, i) => b.earned && !before[id][i].earned);
+  const global = unlocked('global');
+  out.unlocked = [...unlocked(r.g.id), ...global];
+  out.album = global.length ? 'global' : r.g.id;
   result(r, out);
 }
 // Sous le score : ta place du jour, puis une idée à voter. La fenêtre grandit vers le haut, donc les boutons bougent le moins possible.
 let asked = 0;   // une idée n'est proposée qu'une fois par ouverture de l'app
 async function rivals(r, spot, back) {
-  try { await sync(); const { rows, votes, idea } = await api('GET', `/board/${r.day}`); badge(votes); r.rows = rows; if (idea && idea.id > asked) { r.idea = idea; asked = idea.id; } } catch (e) { return; }   // hors ligne : on s'en passe
-  if (!spot.isConnected) return;
+  try {
+    await sync();
+    const { rows, votes, idea } = await api('GET', `/board/${r.day}?after=${asked}`);
+    if (run !== r || !dlg.open || !spot.isConnected) return;
+    badge(votes); r.rows = rows;
+    if (idea && idea.id > asked) r.idea = idea;
+  } catch (e) { return; }
   spot.replaceChildren(...standing(r, back, spot)); if (r.idea || r.proie) hush();   // petit écran : le vote peut arriver sous un doigt qui visait « Rejouer »
 }
 function standing(r, back, spot) {
@@ -548,13 +606,22 @@ function standing(r, back, spot) {
   if (roi && p?.rank > 2) line.prepend(`${roi.name} mène. `);
   const tete = mienne || (roi ? scene(roi.name, () => roi.grimace) : null), haut = tete ? [tete, line] : [line];
   if (!i) return haut;   // avec une idée à voter, un petit écran n'a pas la place pour la grimace
+  const seen = () => { asked = Math.max(asked, i.id); };
   const vote = yes => el('button', { type: 'button', textContent: yes ? 'Pour' : 'Contre', onclick: async () => {
-    for (const b of seg.children) b.disabled = true;
+    seen(); for (const b of seg.children) b.disabled = true;
     try { await api('PUT', `/ideas/${i.id}/vote`, { yes }); r.idea = null; box.replaceChildren(el('p', { className: 'by', textContent: 'C’est voté, merci.' })); }
     catch (x) { if (x.status) { r.idea = null; box.remove(); } for (const b of seg.children) b.disabled = false; toast(x.status ? x.message : 'Pas de réseau. Réessaie dans un instant.'); }
   } });
-  const seg = el('div', { className: 'seg' }, vote(true), vote(false));
-  const box = el('div', { className: 'ask' }, el('p', { className: 'by', textContent: `${i.name} propose` }), el('button', { type: 'button', className: 'txt', textContent: i.text, onclick: () => { r.idea = null; ideas(r.g, () => back()); } }), seg);
+  const later = el('button', { type: 'button', textContent: 'Plus tard', onclick: () => {
+    seen(); r.idea = null;
+    box.replaceChildren(el('p', { className: 'by' }, 'Tu peux voter depuis l’accueil.'));
+  } });
+  const seg = el('div', { className: 'seg' }, vote(true), vote(false), later);
+  const box = el('div', { className: 'ask' }, el('p', { className: 'by', textContent: `${i.name} propose` }), el('button', { type: 'button', className: 'txt', textContent: i.text, onclick: () => { seen(); r.idea = null; ideas(r.g, () => back()); } }), seg);
+  // Laisser le temps aux boutons de devenir actifs avant de compter la présentation.
+  setTimeout(() => {
+    if (run === r && dlg.open && dlg.contains(box) && !document.hidden && box.getBoundingClientRect().top < innerHeight) seen();
+  }, 550);
   return [...innerHeight < 700 ? [line] : haut, box];
 }
 function guide(g) {
@@ -574,7 +641,8 @@ function result(r, out) {
   const title = out.lab ? 'Entraînement' : out.absolute ? 'Record absolu' : out.first ? 'Premier score' : out.record ? 'Record du jour' : r.score === d.best ? 'Égalité' : 'Pas cette fois';
   const line = out.lab ? 'Hors classement.' : out.absolute ? 'Ton meilleur score de tous les temps à ce jeu.' : out.first ? (old ? `Il est gravé. Ton record absolu : ${val(old.best, r.g)}.` : 'Il est gravé. Maintenant, fais mieux.') : out.record ? `${val(r.score - out.prev, r.g)} de mieux qu’avant.` : `Ton record : ${val(d.best, r.g)}.`;
   const back = () => result(r, out), spot = out.lab ? null : el('div'); spot?.append(...standing(r, back, spot));
-  sheet(el('h2', { textContent: title }), big, el('p', { textContent: line }), ...spot ? [spot] : [],
+  sheet(el('h2', { textContent: title }), big, el('p', { textContent: line }), out.unlocked?.length
+      ? btn('★ ' + out.unlocked.map(b => b.name).join(' · '), () => album(out.album, back), 'newBadges') : null, spot,
     el('div', { className: 'stack' }, btn('Rejouer', () => start(r.g, r.day, r.lab)), el('div', { className: 'pair' }, btn(r.lab ? 'Autre jeu' : 'Accueil', quit, 'soft'), r.lab ? null : btn('Défier', () => {
       share(`${r.g.name} : ${val(d.best, r.g)} en ${d.tries} essai${d.tries > 1 ? 's' : ''}. Sans rancune.`, link());
     }, 'soft')), fresh && (apple || bell === false && Notification.permission === 'default') ? btn('Me prévenir si on me bat', e => { e.currentTarget.remove(); toggleBell(); }, 'link') : null, guidePliant(r.g), gout(r.g, back)));

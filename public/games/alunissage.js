@@ -219,6 +219,7 @@ export function create(env) {
     const s = salle(), k = s.cargo, choc = imp > P.dur, doux = clamp((P.dur - imp) / (P.dur - P.plume), 0, 1), cen = clamp(1.2 - Math.abs(g.x - p.x) / (p.w / 2), 0, 1), jus = clamp(g.fuel / 85, 0, 1);
     const q = (doux * P.doux + cen * P.centre + jus * P.plein) / (P.doux + P.centre + P.plein), parfait = doux > 0.88 && cen > 0.7;
     let dit = false; if (choc) { dit = casse(g.x, g.y + P.r, 'Freine plus tôt.'); if (morte) return; }
+    if (!choc && parfait) env.feat?.();
     if (!choc) serie = parfait ? serie + 1 : 0; const porte = !choc && s.jet && p.id && g.t - g.jetT < 4 && g.monte > 0.45;             // le geyser l'a hissé jusqu'à la petite cible
     if (porte) g.portes++;
     const pts = Math.round(p.m * (choc ? P.base : P.base + doux ** 1.6 * P.doux + cen ** 1.6 * P.centre + jus ** 1.3 * P.plein) * (1 + 0.2 * Math.max(0, serie - 1)) * (k === 'colis' && doux < 0.5 ? 0.7 : 1)) + (porte ? P.porte : 0);

@@ -6,9 +6,9 @@ export function load(raw) {
   const days = {}, gouts = {};
   for (const [g, r] of Object.entries(s.gouts || {})) if (typeof r?.up === 'boolean') gouts[g] = { up: r.up, sent: !!r.sent };   // « Ce jeu te plaît ? »
   for (const [d, r] of Object.entries(s.days || {})) if (/^\d{8}$/.test(d) && r && r.game)
-    days[d] = { game: String(r.game), first: num(r.first), best: Math.max(num(r.best), num(r.first)), tries: Math.max(1, num(r.tries, 1)), time: num(r.time), sent: !!r.sent };
+    days[d] = { game: String(r.game), first: num(r.first), best: Math.max(num(r.best), num(r.first)), tries: Math.max(1, num(r.tries, 1)), time: num(r.time), ...(r.feat ? { feat: true } : {}), sent: !!r.sent };
   return {
-    name: typeof s.name === 'string' ? s.name : '', sentName: typeof s.sentName === 'string' ? s.sentName : '', token: typeof s.token === 'string' ? s.token : '', muted: !!s.muted, news: num(s.news), crown: num(s.crown), grimace: typeof s.grimace === 'string' ? s.grimace : '', days, gouts,
+    honors: s.honors || {}, name: typeof s.name === 'string' ? s.name : '', sentName: typeof s.sentName === 'string' ? s.sentName : '', token: typeof s.token === 'string' ? s.token : '', muted: !!s.muted, news: num(s.news), crown: num(s.crown), grimace: typeof s.grimace === 'string' ? s.grimace : '', days, gouts,
     crews: Array.isArray(s.crews) ? s.crews.filter(c => c && c.code && c.name) : [], crew: s.crew || '',
     open: s.open && s.open.day && s.open.game ? s.open : null,
   };
@@ -16,13 +16,15 @@ export function load(raw) {
 export const save = s => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} };
 
 // Un essai compte dès le premier toucher. `open` garde le score en cours : fermer l'app ne l'efface pas.
-export function record(s, { day, game, score, time }) {
+export function record(s, { day, game, score, time, feat }) {
   score = num(score); time = num(time);
   const old = ever(s, game, day);
   const r = s.days[day], first = !r || r.game !== game;
   const prev = first ? null : r.best;
   s.days[day] = first ? { game, first: score, best: score, tries: 1, time, sent: false }
     : { ...r, best: Math.max(r.best, score), tries: r.tries + 1, time: r.time + time, sent: false };
+  const entry = s.days[day];
+  if (feat) entry.feat = true;
   s.open = null;
   // absolute : bat aussi les passages précédents de ce jeu
   return { first, record: prev !== null && score > prev, prev, absolute: !!old && score > Math.max(old.best, prev ?? 0) };

@@ -123,7 +123,7 @@ export function create(env) {
   function pose(err) { ev.push(['vol', g.t, g.vol, Math.abs(g.spun) / TAU]);                                // les roues retouchent le sol
     const n = Math.floor((Math.abs(g.spun) + 2.26) / TAU), plat = err < P.plat;
     if (n && err < 1.3 && g.mode === 'route') {
-      g.chain = Math.min(8, g.chain + 1); g.tours += n; if (gazT > 0.15) bien++; g.bat = Math.min(100, g.bat + P.dyn * n); gain = 1; const m = Math.round(4 * n * (n + 1) * (plat ? P.parf : 1) * g.chain); ev.push(['salto', g.t, n, g.chain, plat]);
+      g.chain = Math.min(8, g.chain + 1); g.tours += n; env.feat?.(); if (gazT > 0.15) bien++; g.bat = Math.min(100, g.bat + P.dyn * n); gain = 1; const m = Math.round(4 * n * (n + 1) * (plat ? P.parf : 1) * g.chain); ev.push(['salto', g.t, n, g.chain, plat]);
       gagne(m, (n > 2 ? 'Triple salto' : n > 1 ? 'Double salto' : plat ? 'Parfait' : 'Bien posé') + (g.chain > 1 ? ' ×' + g.chain : ' !'), plat ? '#ffe14d' : '#ffffff', plat ? 30 : 25); env.side(g.chain > 1 ? '×' + g.chain : ''); boost(70 + 60 * n, 0.6 + 0.3 * n);
       for (let i = 0; i < 2 + n; i++) snd.note(3 + g.chain * 2 + i * 2, { at: i * 0.05 }); snd.noise(0.45, { v: 0.12, f: 600, to: 2600 }); fx.shake(4 + n * 2); fx.freeze(plat ? 0.06 : 0.03); env.vib(30);
       w.ring(g.x, g.y + 40, '#ffe14d', 24, 130, 0.5, 14); w.burst(g.x, g.y + 40, ['#ffe14d', '#ffffff'], 18, { sp: 320, up: 80 });

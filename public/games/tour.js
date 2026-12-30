@@ -254,7 +254,7 @@ export function create(env) {
     fx.burst(200, y - 50, [GOLD, '#ffffff', '#ff5d73'], 26, { sp: 340, r: 7 }); fx.ring(200, y - 50, '#ffffff', 20, 130, 0.4, 16); 
     // L'ordre multiplie la tour : ×3 s'il est parfait, sinon de ×1 à ×1,6. Il rend aussi du temps : bâcler ne paie pas.
     const m = perfect ? 3 : 1 + Math.round(clamp((g.q - 0.7) * 2, 0, 0.6) * 10) / 10; cash(Math.round(g.n * m)); if (!perfect) snd.good();
-    if (perfect) { g.perfect++; g.left += EXTRA; fx.text(view.x1 - 52, view.y0 + 112, `+${EXTRA} s`, GOLD, 26, 1.3); if (g.arm < 3) g.arm++; snd.win(); }
+    if (perfect) { g.perfect++; env.feat?.(); g.left += EXTRA; fx.text(view.x1 - 52, view.y0 + 112, `+${EXTRA} s`, GOLD, 26, 1.3); if (g.arm < 3) g.arm++; snd.win(); }
     say(perfect ? 'Ordre parfait ×3' : (g.lv && g.q > 0.85 ? 'Presque parfait' : g.q > 0.65 ? 'Bien joué' : 'Ouf') + (m > 1 ? ' ×' + String(m).replace('.', ',') : ''), perfect ? '+' + nf(g.n * 3) : g.lv ? `${nf(g.n)} sur ${nf(L.best)}` : '+' + nf(Math.round(g.n * m)), perfect ? 1.35 : 1.15, perfect ? GOLD : '#ffffff', 566);
   }
   // Où écrire sans rien cacher : l'étage le plus haut où il n'y a ni Pépin ni la salle fautive.
