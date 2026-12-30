@@ -10,7 +10,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const S = load(); Snd.muted = S.muted;
 const persist = () => save(S);
-const VERSION = '25';
+const VERSION = '26';
 const TAB = Math.random();               // distingue les onglets ouverts en même temps
 let day = today(), game = GAMES[gameOf(day)], boardDay = day, vue = 'jour', records = false;   // vue : jour, saison ou records
 const val = (n, g = game) => nf(n) + (g.unit ? ' ' + g.unit : '');   // espace insécable
@@ -185,7 +185,7 @@ async function season() {
       if (r.move) bits.push(el('span', { className: r.move > 0 ? 'monte' : 'baisse', textContent: `${r.move > 0 ? '▲' : '▼'} ${Math.abs(r.move)}`, title: r.move > 0 ? 'Places gagnées hier' : 'Places perdues hier' }));
       if (r.n) bits.push(egal ? `à égalité avec ${egal.me ? 'toi' : egal.name}` : q ? `à ${unit(q.n - r.n, s)} ${q.me ? 'de toi' : (/^[aeiouyhàâéèêëîïôùûœ]/i.test(q.name) ? 'd’' : 'de ') + q.name}` : pts ? unit(r.wins, {}) : `${r.jours} journée${r.jours > 1 ? 's' : ''}`);
       if (r.auj) bits.push(`+${r.auj} aujourd’hui`); if (!bits.length) bits.push(`${r.jours || 1} journée${r.jours > 1 ? 's' : ''}`);
-      return el('li', { className: r.me ? 'me' : '' }, el('span', { className: 'rk' }, !i && r.n && l.length > 1 ? scene(r.name, () => r.me ? moi() : r.grimace, { large: 1 }) : r.rang), el('span', { className: 'nm' }, ...named(r.name)), el('span', { className: 'bs', textContent: nf(r.n) }), el('span', { className: 'dt' }, ...bits.flatMap((b, k) => k ? [', ', b] : [b])));
+      return el('li', { className: r.me ? 'me' : '' }, el('span', { className: 'rk' }, !i && !egal && r.n && l.length > 1 ? scene(r.name, () => r.me ? moi() : r.grimace, { large: 1 }) : r.rang), el('span', { className: 'nm' }, ...named(r.name)), el('span', { className: 'bs', textContent: nf(r.n) }), el('span', { className: 'dt' }, ...bits.flatMap((b, k) => k ? [', ', b] : [b])));
     }));
     $('boardMsg').textContent = !d.rows.length ? 'La saison commence. À toi l’honneur.' : `En ${pts ? 'points' : 'victoires'}. Aujourd’hui est provisoire et s’ajoute demain.`;
   } catch (e) { if (id === boardReq) $('boardMsg').textContent = navigator.onLine && e.status ? e.message : 'Hors ligne. La saison revient avec le réseau.'; }
@@ -194,7 +194,7 @@ async function season() {
 function aide() {
   const s = seasonOf(day), li = (a, b) => el('li', {}, el('b', { textContent: a }), b), sum = mine.reduce((t, d) => t + (d.compte ? d.pts : 0), 0);
   const regles = [el('ul', { className: 'bareme' }, ...[...BAREME, JOUE].map((n, i) => el('li', {}, el('b', { textContent: n }), ['1er', '2e', '3e', 'Les autres'][i]))),
-    el('ul', { className: 'how' }, li('Chaque journée rapporte', 'Ta place au classement du jour donne tes points. Si personne d’autre ne joue, tu en as 1.'), li(`Tes ${OUBLI} pires journées s’effacent`, `Seules tes ${garde(s)} meilleures comptent. Une journée ratée vaut 0, donc tu peux t’absenter ${OUBLI} jours sans rien perdre.`),
+    el('ul', { className: 'how' }, li('Chaque journée rapporte', 'Ta place au classement du jour donne tes points. Si personne d’autre ne joue, tu en as 1.'), li('Même score, même place', 'Depuis le 29 décembre, les ex æquo gagnent les mêmes points. Deux premiers gagnent chacun une victoire et le suivant est troisième.'), li(`Tes ${OUBLI} pires journées s’effacent`, `Seules tes ${garde(s)} meilleures comptent. Une journée ratée vaut 0, donc tu peux t’absenter ${OUBLI} jours sans rien perdre.`),
       li('La finale compte double', `Le dernier jour de la saison : ${[...BAREME, JOUE].map(n => n * 2).join(', ')} points.`), li('Le plus de points gagne la couronne', 'À égalité, le plus de victoires l’emporte. Encore à égalité, elle se partage.'), li('Trois autres prix', 'Le plus de projectiles reçus, le plus de places gagnées depuis la mi-saison, et le plus de points aux casse-têtes.'))];
   const moi = mine.length ? [el('details', { className: 'addition' }, el('summary', {}, 'Ton addition', el('b', { textContent: unit(sum, s) })), el('ul', { className: 'compte' }, ...mine.map(d => el('li', { className: d.compte ? '' : 'non' }, `${shortOf(d.day)}, ${GAMES[d.game]?.name || d.game} : ${d.n > 1 ? `${d.rang}${d.rang > 1 ? 'e' : 'er'} sur ${d.n}` : 'personne d’autre'}${d.day === s.to ? ', finale' : ''}`, el('b', { textContent: `+${d.pts}` }))), el('li', { className: 'total' }, 'Total', el('b', { textContent: unit(sum, s) }))),
     mine.some(d => !d.compte) ? el('p', { className: 'note', textContent: 'Les journées barrées sont tes moins bonnes : elles ne comptent pas.' }) : '')] : [];
@@ -245,27 +245,33 @@ async function board() {
   try {
     await sync(); let { rows, votes, wins, crown: rois = [], race: course = [], tarte, prix: gagnes } = await api('GET', `/board/${records ? 'records/' + gid : boardDay}`), msg = ''; if (id !== boardReq) return;
     badge(votes); if (now) { kings = rois.map(w => w.name); victories(wins || []); race(course); crowning(rois, gagnes); }
-    if (me && !S.days[boardDay]?.sent && !records) { if (!rows.some(r => r.me)) rows = [me, ...rows].sort((a, b) => b.best - a.best); msg = 'Ton score n’est pas encore parti. Vérifie la date de ton téléphone.'; }
+    if (me && !S.days[boardDay]?.sent && !records) { if (!rows.some(r => r.me)) rows = [me, ...rows].sort((a, b) => b.best - a.best).map(r => ({ ...r, rang: undefined })); msg = 'Ton score n’est pas encore parti. Vérifie la date de ton téléphone.'; }
     else if (!rows.length) msg = n || records ? 'Personne n’a joué ce jour-là.' : 'Personne n’a encore joué. À toi l’honneur.';
-    show(rows, msg); if (now) { $('teaser').textContent = teaser(rows); meneur = rows.length > 1 ? rows[0] : null; const libre = !run && !dlg.open && !ranks.open; if (tarte && libre) entarteMoi(tarte); else if (proie && libre) { const p = proie; proie = null; if (p.day === day) detrone(p); } }
+    show(rows, msg); if (now) { $('teaser').textContent = teaser(rows); meneur = meneurSeul(rows); const libre = !run && !dlg.open && !ranks.open; if (tarte && libre) entarteMoi(tarte); else if (proie && libre) { const p = proie; proie = null; if (p.day === day) detrone(p); } }
   } catch (e) { if (id === boardReq) show(me ? [me] : [], navigator.onLine && e.status ? e.message : 'Hors ligne. Ton score partira au retour du réseau.'); }
 }
-// Le gagnant d'hier, puis les trois premiers au total, et toi.
+// Les gagnants d'hier, puis les trois premiers au total, et toi.
 function victories(list) {
-  const w = list.find(v => v.last === numDay(dayNum(day) - 1));
+  const hier = list.filter(v => v.last === numDay(dayNum(day) - 1)), w = hier[0];
+  const titre = hier.length > 1 ? `Hier, 1ers ex æquo · ${hier.map(v => v.me ? 'toi' : v.name).join(' et ')}` : w?.me ? 'Tu as gagné hier' : `${w?.name} a gagné hier`;
   $('wins').hidden = !list.length;
-  $('wins').replaceChildren(...w ? [el('b', { textContent: w.me ? 'Tu as gagné hier' : `${w.name} a gagné hier` })] : [], el('span', {}, 'Victoires : ', ...list.filter((v, i) => i < 3 || v.me).flatMap((v, i) => [i ? ', ' : '', ...named(v.name, `${v.me ? 'toi' : v.name} ${v.n}`)])));
+  $('wins').replaceChildren(...w ? [el('b', { textContent: titre })] : [], el('span', {}, 'Victoires : ', ...list.filter((v, i) => i < 3 || v.me).flatMap((v, i) => [i ? ', ' : '', ...named(v.name, `${v.me ? 'toi' : v.name} ${v.n}`)])));
 }
 // Une ligne sur l'accueil : où tu en es aujourd'hui.
+// Le serveur fournit le rang historique. Pour un score local en attente, compter les scores strictement supérieurs.
+const rangJour = (rows, i) => rows[i].rang ?? rows.findIndex(r => r.best === rows[i].best) + 1;
+const meneurSeul = rows => rows.length > 1 && rangJour(rows, 1) > 1 ? rows[0] : null;
 function teaser(rows) {
   const i = rows.findIndex(r => r.me);
   if (!rows.length) return 'Personne n’a encore joué';
+  if (rows.length > 1 && !meneurSeul(rows) && (i < 0 || rangJour(rows, i) === 1)) return `Égalité en tête à ${val(rows[0].best)}`;
+  if (i > 0 && rows.some((r, j) => j !== i && r.best === rows[i].best)) return `Tu es ${rangJour(rows, i)}e ex æquo`;
   if (i < 0) return `${rows[0].name} mène : ${val(rows[0].best)}`;
-  return rows.length === 1 ? 'Aucun rival pour l’instant' : i ? `Tu es ${i + 1}e sur ${rows.length}` : `Tu mènes, sur ${rows.length} joueurs`;
+  return rows.length === 1 ? 'Aucun rival pour l’instant' : i ? `Tu es ${rangJour(rows, i)}e sur ${rows.length}` : `Tu mènes, sur ${rows.length} joueurs`;
 }
 function rowOf(r, i, l) {
-  const g = GAMES[r.game] || game, roi = !i && l.length > 1 && !records;
-  return el('li', { className: r.me ? 'me' : '' }, el('span', { className: 'rk' }, roi ? scene(r.name, () => r.me ? moi() : r.grimace, { large: 1 }) : i + 1), el('span', { className: 'nm' }, ...named(r.name)), el('span', { className: 'bs', textContent: val(r.best, g) }),
+  const g = GAMES[r.game] || game, rang = records ? i + 1 : rangJour(l, i), roi = !records && !i && meneurSeul(l);
+  return el('li', { className: r.me ? 'me' : '' }, el('span', { className: 'rk' }, roi ? scene(r.name, () => r.me ? moi() : r.grimace, { large: 1 }) : rang), el('span', { className: 'nm' }, ...named(r.name)), el('span', { className: 'bs', textContent: val(r.best, g) }),
     el('span', { className: 'dt', textContent: `${r.day ? 'Le ' + shortOf(r.day) : '1er essai ' + val(r.first, g)}, ${r.tries} essai${r.tries > 1 ? 's' : ''}, ${clock(r.time)}` }));
 }
 
@@ -324,6 +330,7 @@ function welcome() {
 /* ---------- Quoi de neuf : montré une fois à chaque joueur après une mise à jour ---------- */
 // Une ligne par nouveauté, la plus récente en haut : [VERSION qui l'apporte, titre, explication]. Qui a sauté des versions voit tout ce qu'il a manqué.
 const NEWS = [
+  [26, 'Victoire partagée', 'Dès le 29 décembre, même score, même place ! Deux premiers gagnent chacun 5 points et une victoire. Le joueur suivant est troisième.'],
   [25, 'Comment battre ton record ?', 'Tape sur « ? » avant de jouer pour découvrir comment marquer des points et une astuce pour chaque jeu. Retrouve aussi l’aide en pause et après ta partie.'],
   [24, 'Badaboum !', 'Dans « S’entraîner », fais tourner la tour d’Octave et vise la couleur du boulet. Réunis quatre blocs en les faisant tomber pour déclencher une cascade !'],
   [22, 'Une saison de 30 jours, aux points', 'Du 21 décembre au 19 janvier, et tes journées déjà jouées comptent. 5 points au premier, 3 au deuxième, 2 au troisième, 1 aux autres : tout est dans l’onglet « Saison » du classement.'],
@@ -472,9 +479,9 @@ function standing(r, back, spot) {
   if (proie && proie.day === r.day && S.days[r.day].sent) { r.proie = proie; proie = null; }
   if (r.proie) { const q = r.proie; return lancer(q, () => { r.proie = null; if (dlg.contains(spot)) spot.replaceChildren(...standing(r, back, spot)); }); }
   const p = place(r.rows, S.days[r.day].best), i = r.idea, n = p && val(p.gap, r.g);
-  const line = el('p', { className: 'place', textContent: !p ? 'Personne d’autre n’a encore joué aujourd’hui.' : p.rank > 1 ? `Tu es ${p.rank}e sur ${p.of}. ${p.next} est devant de ${n}.` : p.gap ? `Tu mènes, avec ${n} d’avance sur ${p.next}.` : `À égalité avec ${p.next}. Fais mieux pour passer devant.` });
-  const roi = r.rows.length > 1 && r.rows[0], mienne = roi?.me && el('button', { type: 'button', className: 'cible', ariaLabel: 'Changer de grimace', onclick: () => choisir(back) }, scene(roi.name, moi), el('small', { textContent: 'Changer de grimace' }));
-  if (p?.rank > 2) line.prepend(`${roi.name} mène. `);
+  const line = el('p', { className: 'place', textContent: !p ? 'Personne d’autre n’a encore joué aujourd’hui.' : !p.gap ? `${p.rank === 1 ? 'En tête' : p.rank + 'e'} ex æquo avec ${p.next}.` : p.rank > 1 ? `Tu es ${p.rank}e sur ${p.of}. ${p.next} est devant de ${n}.` : `Tu mènes, avec ${n} d’avance sur ${p.next}.` });
+  const roi = meneurSeul(r.rows), mienne = roi?.me && el('button', { type: 'button', className: 'cible', ariaLabel: 'Changer de grimace', onclick: () => choisir(back) }, scene(roi.name, moi), el('small', { textContent: 'Changer de grimace' }));
+  if (roi && p?.rank > 2) line.prepend(`${roi.name} mène. `);
   const tete = mienne || (roi ? scene(roi.name, () => roi.grimace) : null), haut = tete ? [tete, line] : [line];
   if (!i) return haut;   // avec une idée à voter, un petit écran n'a pas la place pour la grimace
   const vote = yes => el('button', { type: 'button', textContent: yes ? 'Pour' : 'Contre', onclick: async () => {
