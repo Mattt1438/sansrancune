@@ -176,7 +176,9 @@ test('idées : verdict à la fin du vote, sans la voix de l’auteur', () => {
   };
   assert.equal(verdict(5, 0, { fini: false }), 'vote'); assert.equal(verdict(2, 1), 'acceptee'); assert.equal(verdict(2, 2), 'refusee');
   assert.equal(verdict(1, 1), 'refusee'); assert.equal(verdict(0, 2), 'refusee');
-  for (const v of [verdict(1, 0), verdict(0, 1), verdict(0, 0), verdict(1, 0, { auteur: true })]) assert.equal(v, 'vote');   // moins de 2 votes : ça reste ouvert
+  assert.equal(verdict(1, 0), 'acceptee'); assert.equal(verdict(0, 1), 'refusee');
+  assert.equal(verdict(0, 0), 'vote'); assert.equal(verdict(0, 0, { auteur: true }), 'vote');
+  assert.equal(verdict(1, 0, { fini: false }), 'vote');
   assert.equal(verdict(0, 0, { done: 1 }), 'faite'); assert.equal(verdict(2, 0, { done: 1 }), 'faite');
   assert.equal(db.prepare("INSERT INTO ideas (player, text) VALUES ('a', 'b') RETURNING ends - created AS d").get().d, 3 * 86400);
 });
