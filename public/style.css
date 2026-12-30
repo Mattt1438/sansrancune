@@ -227,3 +227,15 @@ dialog .err{color:var(--ink);font-weight:800;min-height:1.4em;margin:-4px auto 0
 #lab b{font-size:16px;line-height:1.15}
 #lab small{align-self:flex-start;margin-bottom:auto;padding:2px 8px;border-radius:9px;background:rgba(20,10,46,.82);color:#fff;font-size:12px;font-weight:700}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01s!important;transition:none!important}}
+
+/* Collection de badges */
+@media(max-width:380px){header .round{width:38px;height:38px}.mark{font-size:16px}}
+.badgeGame{width:100%;border:0;border-radius:14px;padding:12px;font:inherit;font-weight:800;background:var(--ink);color:var(--bg)}
+.medal{display:flex;align-items:center;gap:10px;text-align:left;margin:13px 0;font-size:15px}
+.medal span{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:50%;background:var(--veil);font-size:23px}
+.medal.earned span{background:#ffda56;color:#813900;box-shadow:inset 0 -4px #e69a22}
+.medal div{flex:1}
+.medal small,.medal progress{display:block;margin-top:3px}
+.medal progress{width:100%;height:7px;accent-color:var(--accent)}
+.medal b{font-size:13px}
+.btn.newBadges{background:#ffda56;color:#532700;font-size:15px;min-height:42px;margin-bottom:16px}

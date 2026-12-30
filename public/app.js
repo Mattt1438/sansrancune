@@ -4,13 +4,13 @@ import { AIDE } from './aide.js';
 import { GRIMACES, PROJECTILES } from './grimaces.js';
 import { grimace, frappe, projectile, combi, CHOC } from './narguer.js';
 import { BAREME, JOUE, OUBLI, auxPoints, garde } from './points.js';
-import { load, save, record, ever, place, today, clock } from './store.js';
+import { load, save, record, ever, achievements, place, today, clock } from './store.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const S = load(); Snd.muted = S.muted;
 const persist = () => save(S);
-const VERSION = '28';
+const VERSION = '29';
 const TAB = Math.random();               // distingue les onglets ouverts en même temps
 let day = today(), game = GAMES[gameOf(day)], boardDay = day, vue = 'jour', records = false;   // vue : jour, saison ou records
 const val = (n, g = game) => nf(n) + (g.unit ? ' ' + g.unit : '');   // espace insécable
@@ -221,6 +221,31 @@ function home() {
   $('sound').setAttribute('aria-label', S.muted ? 'Activer le son' : 'Couper le son');
   board();
 }
+function album(selected = game, back = close) {
+  const games = Object.values(GAMES).filter(g => !enEssai(g.id) || ever(S, g.id))
+    .sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+  const select = el('select', { ariaLabel: 'Jeu', className: 'badgeGame' }), list = el('div');
+  let total = 0, count = 0;
+  for (const g of games) {
+    const badges = achievements(S, g.id), n = badges.filter(b => b.earned).length;
+    total += badges.length; count += n;
+    select.append(el('option', { value: g.id, selected: g === selected, textContent: `${g.name} · ${n}/${badges.length}` }));
+  }
+  const show = () => list.replaceChildren(...achievements(S, select.value).map(b => {
+    const progress = b.max >= 60 ? clock(b.value) : `${b.value}/${b.max}`;
+    return el('div', { className: 'medal' + (b.earned ? ' earned' : '') },
+      el('span', { ariaHidden: 'true' }, b.earned ? '★' : '☆'),
+      el('div', {}, el('strong', {}, b.name), el('small', {}, b.goal),
+        b.earned ? null : el('progress', { value: b.value, max: b.max, ariaLabel: b.goal })),
+      el('b', {}, b.earned ? 'Gagné' : progress));
+  }));
+  select.onchange = show; show();
+  sheet(el('h2', {}, 'Mes badges'), el('p', {}, `${count} sur ${total} · Jeux du jour uniquement, toutes saisons confondues.`),
+    select, list, btn(back === close ? 'Fermer' : 'Retour au score', back, 'soft'));
+  dlg.scrollTop = 0;
+}
+$('medals').onclick = () => album();
+
 function stats() {
   const r = S.days[day], played = r && r.game === game.id, old = ever(S, game.id, day);
   $('play').textContent = played ? 'Rejouer' : 'Jouer';
@@ -330,6 +355,7 @@ function welcome() {
 /* ---------- Quoi de neuf : montré une fois à chaque joueur après une mise à jour ---------- */
 // Une ligne par nouveauté, la plus récente en haut : [VERSION qui l'apporte, titre, explication]. Qui a sauté des versions voit tout ce qu'il a manqué.
 const NEWS = [
+  [29, 'Mes badges', 'Touche la médaille pour découvrir tes badges par jeu. Tes anciennes parties du jour comptent déjà !'],
   [28, 'Boîte à idées', 'Après 3 jours, une seule voix suffit pour trancher. Seules les idées sans vote restent ouvertes.'],
   [27, 'La boîte à idées', 'Vote sur les propositions des autres, suis tes idées et retrouve les résultats dans l’historique.'],
   [26, 'Victoire partagée', 'Dès le 29 décembre, même score, même place ! Deux premiers gagnent chacun 5 points et une victoire. Le joueur suivant est troisième.'],
@@ -529,7 +555,9 @@ const keep = r => { if (S.open && !r.lab) { S.open.score = r.score; S.open.time 
 function finish() {
   const r = run; if (!r || r.done) return; r.done = true; r.free?.();
   if (r.lab) return result(r, { lab: true });
+  const before = achievements(S, r.g.id);
   const out = record(S, { day: r.day, game: r.g.id, score: r.score, time: Math.max(1, r.time) }); persist(); sync();
+  out.unlocked = achievements(S, r.g.id).filter((b, i) => b.earned && !before[i].earned);
   result(r, out);
 }
 // Sous le score : ta place du jour, puis une idée à voter. La fenêtre grandit vers le haut, donc les boutons bougent le moins possible.
@@ -575,7 +603,8 @@ function result(r, out) {
   const title = out.lab ? 'Entraînement' : out.absolute ? 'Record absolu' : out.first ? 'Premier score' : out.record ? 'Record du jour' : r.score === d.best ? 'Égalité' : 'Pas cette fois';
   const line = out.lab ? 'Hors classement.' : out.absolute ? 'Ton meilleur score de tous les temps à ce jeu.' : out.first ? (old ? `Il est gravé. Ton record absolu : ${val(old.best, r.g)}.` : 'Il est gravé. Maintenant, fais mieux.') : out.record ? `${val(r.score - out.prev, r.g)} de mieux qu’avant.` : `Ton record : ${val(d.best, r.g)}.`;
   const back = () => result(r, out), spot = out.lab ? null : el('div'); spot?.append(...standing(r, back, spot));
-  sheet(el('h2', { textContent: title }), big, el('p', { textContent: line }), ...spot ? [spot] : [],
+  sheet(el('h2', { textContent: title }), big, el('p', { textContent: line }), out.unlocked?.length
+      ? btn('★ ' + out.unlocked.map(b => b.name).join(' · '), () => album(r.g, back), 'newBadges') : null, spot,
     el('div', { className: 'stack' }, btn('Rejouer', () => start(r.g, r.day, r.lab)), el('div', { className: 'pair' }, btn(r.lab ? 'Autre jeu' : 'Accueil', quit, 'soft'), r.lab ? null : btn('Défier', () => {
       share(`${r.g.name} : ${val(d.best, r.g)} en ${d.tries} essai${d.tries > 1 ? 's' : ''}. Sans rancune.`, link());
     }, 'soft')), fresh && (apple || bell === false && Notification.permission === 'default') ? btn('Me prévenir si on me bat', e => { e.currentTarget.remove(); toggleBell(); }, 'link') : null, guidePliant(r.g), gout(r.g, back)));

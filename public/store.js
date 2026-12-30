@@ -40,3 +40,20 @@ export function place(rows, best) {
 }
 export function today(d = new Date()) { return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }
 export function clock(s) { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return h ? `${h} h ${String(m).padStart(2, '0')}` : m ? `${m} min ${String(s % 60).padStart(2, '0')}` : `${s} s`; }
+
+// Les badges se recalculent aussi après restauration des scores sur un autre appareil.
+export function achievements(s, game) {
+  let tries = 0, time = 0, best = 0, improved = false;
+  for (const r of Object.values(s.days)) if (r.game === game) {
+    tries += r.tries; time += r.time; best = Math.max(best, r.best);
+    if (r.best > r.first) improved = true;
+  }
+  return [
+    ['Décollage', 'Marquer un premier point', best, 1],
+    ['Revanche', 'Battre ton premier score du jour', +improved, 1],
+    ['Encore une', 'Faire 5 essais', tries, 5],
+    ['Insatiable', 'Faire 25 essais', tries, 25],
+    ['En rythme', 'Jouer 5 minutes', time, 300],
+    ['Marathon', 'Jouer 30 minutes', time, 1800],
+  ].map(([name, goal, value, max]) => ({ name, goal, value, max, earned: value >= max }));
+}
