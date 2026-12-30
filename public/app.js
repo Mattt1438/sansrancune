@@ -11,7 +11,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const S = load(); Snd.muted = S.muted;
 const persist = () => save(S);
-const VERSION = '31';
+const VERSION = '32';
 const TAB = Math.random();               // distingue les onglets ouverts en même temps
 let day = today(), game = GAMES[gameOf(day)], boardDay = day, vue = 'jour', records = false;   // vue : jour, saison ou records
 const val = (n, g = game) => nf(n) + (g.unit ? ' ' + g.unit : '');   // espace insécable
@@ -366,6 +366,7 @@ function welcome() {
 /* ---------- Quoi de neuf : montré une fois à chaque joueur après une mise à jour ---------- */
 // Une ligne par nouveauté, la plus récente en haut : [VERSION qui l'apporte, titre, explication]. Qui a sauté des versions voit tout ce qu'il a manqué.
 const NEWS = [
+  [32, 'À toi de voter', 'Retrouve les idées qui attendent ton vote sur l’accueil. Après une partie, « Plus tard » te permet de passer à la suivante au prochain essai.'],
   [31, '400 badges à gagner', 'Touche la médaille pour découvrir 13 badges par jeu et 10 badges communs. Les défis de précision comptent dès cette mise à jour.'],
   [28, 'Boîte à idées', 'Après 3 jours, une seule voix suffit pour trancher. Seules les idées sans vote restent ouvertes.'],
   [27, 'La boîte à idées', 'Vote sur les propositions des autres, suis tes idées et retrouve les résultats dans l’historique.'],
@@ -415,7 +416,14 @@ function feedback(g, kind = 'jeu', back = close, draft = '') {
   } }, kinds(kind, k => k === 'idee' ? ideas(g, text => feedback(g, kind, back, text), area.value) : set(k)), rate, area, note, err, ok);
   set(kind); sheet(el('h2', { textContent: 'Ton avis' }), el('p', { textContent: g.name }), f, btn('Annuler', back, 'link'));
 }
-const badge = n => { $('fbBtn').classList.toggle('new', n > 0); $('fbBtn').ariaLabel = n > 0 ? 'Voter pour une idée' : 'Donner un avis'; };
+function badge(n) {
+  const b = $('pendingVotes');
+  b.hidden = !n;
+  b.textContent = n === 1 ? '1 idée à voter' : n + ' idées à voter';
+  $('fbBtn').classList.toggle('new', n > 0);
+  $('fbBtn').ariaLabel = n ? 'Voter pour une idée' : 'Donner un avis';
+}
+$('pendingVotes').onclick = () => ideas(game);
 const VERDICT = { acceptee: 'Acceptée', refusee: 'Refusée', faite: 'C’est en ligne' };
 const ideaIcons = {
   back: 'M20 12H4m7-7-7 7 7 7',
@@ -579,8 +587,13 @@ function finish() {
 // Sous le score : ta place du jour, puis une idée à voter. La fenêtre grandit vers le haut, donc les boutons bougent le moins possible.
 let asked = 0;   // une idée n'est proposée qu'une fois par ouverture de l'app
 async function rivals(r, spot, back) {
-  try { await sync(); const { rows, votes, idea } = await api('GET', `/board/${r.day}`); badge(votes); r.rows = rows; if (idea && idea.id > asked) { r.idea = idea; asked = idea.id; } } catch (e) { return; }   // hors ligne : on s'en passe
-  if (!spot.isConnected) return;
+  try {
+    await sync();
+    const { rows, votes, idea } = await api('GET', `/board/${r.day}?after=${asked}`);
+    if (run !== r || !dlg.open || !spot.isConnected) return;
+    badge(votes); r.rows = rows;
+    if (idea && idea.id > asked) r.idea = idea;
+  } catch (e) { return; }
   spot.replaceChildren(...standing(r, back, spot)); if (r.idea || r.proie) hush();   // petit écran : le vote peut arriver sous un doigt qui visait « Rejouer »
 }
 function standing(r, back, spot) {
@@ -593,13 +606,22 @@ function standing(r, back, spot) {
   if (roi && p?.rank > 2) line.prepend(`${roi.name} mène. `);
   const tete = mienne || (roi ? scene(roi.name, () => roi.grimace) : null), haut = tete ? [tete, line] : [line];
   if (!i) return haut;   // avec une idée à voter, un petit écran n'a pas la place pour la grimace
+  const seen = () => { asked = Math.max(asked, i.id); };
   const vote = yes => el('button', { type: 'button', textContent: yes ? 'Pour' : 'Contre', onclick: async () => {
-    for (const b of seg.children) b.disabled = true;
+    seen(); for (const b of seg.children) b.disabled = true;
     try { await api('PUT', `/ideas/${i.id}/vote`, { yes }); r.idea = null; box.replaceChildren(el('p', { className: 'by', textContent: 'C’est voté, merci.' })); }
     catch (x) { if (x.status) { r.idea = null; box.remove(); } for (const b of seg.children) b.disabled = false; toast(x.status ? x.message : 'Pas de réseau. Réessaie dans un instant.'); }
   } });
-  const seg = el('div', { className: 'seg' }, vote(true), vote(false));
-  const box = el('div', { className: 'ask' }, el('p', { className: 'by', textContent: `${i.name} propose` }), el('button', { type: 'button', className: 'txt', textContent: i.text, onclick: () => { r.idea = null; ideas(r.g, () => back()); } }), seg);
+  const later = el('button', { type: 'button', textContent: 'Plus tard', onclick: () => {
+    seen(); r.idea = null;
+    box.replaceChildren(el('p', { className: 'by' }, 'Tu peux voter depuis l’accueil.'));
+  } });
+  const seg = el('div', { className: 'seg' }, vote(true), vote(false), later);
+  const box = el('div', { className: 'ask' }, el('p', { className: 'by', textContent: `${i.name} propose` }), el('button', { type: 'button', className: 'txt', textContent: i.text, onclick: () => { seen(); r.idea = null; ideas(r.g, () => back()); } }), seg);
+  // Laisser le temps aux boutons de devenir actifs avant de compter la présentation.
+  setTimeout(() => {
+    if (run === r && dlg.open && dlg.contains(box) && !document.hidden && box.getBoundingClientRect().top < innerHeight) seen();
+  }, 550);
   return [...innerHeight < 700 ? [line] : haut, box];
 }
 function guide(g) {

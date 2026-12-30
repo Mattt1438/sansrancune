@@ -168,18 +168,19 @@ async function route(req, env, path, ctx) {
       FROM rangs r JOIN scores s ON s.day = r.day AND s.player = r.player JOIN players p ON p.id = r.player
       WHERE r.day = ?2 ORDER BY r.rang, p.name LIMIT 100`, me, +m[1]).all();
     // `votes` : idées qui attendent le vote du joueur (pastille de l'accueil). `idea` : la plus ancienne, proposée en fin de partie.
-    const { n = 0, ...idea } = await q('SELECT i.id, de AS name, texte AS text, count(*) OVER () AS n FROM idees i WHERE statut = ?1 AND player <> ?2 AND NOT EXISTS (SELECT 1 FROM votes WHERE idea = i.id AND player = ?2) ORDER BY i.id LIMIT 1', 'vote', me).first() || {};
+    const cursor = Number(new URL(req.url).searchParams.get('after')), after = Number.isSafeInteger(cursor) ? cursor : 0;
+    const { n = 0, ...idea } = await q('SELECT i.id, de AS name, texte AS text, count(*) OVER () AS n FROM idees i WHERE statut = ?1 AND player <> ?2 AND NOT EXISTS (SELECT 1 FROM votes WHERE idea = i.id AND player = ?2) ORDER BY (i.id > ?3) DESC, i.id LIMIT 1', 'vote', me, after).first() || {};
     // `wins` : victoires des journées finies avant celle-ci. `last` : la dernière. ponytail: relit tous les scores, garder un total par joueur au-delà de quelques milliers de lignes.
     const wins = m[1].startsWith('records/') ? [] : (await q(`SELECT p.name, count(*) AS n, max(v.day) AS last, v.player = ?1 AS me FROM victoires v JOIN players p ON p.id = v.player
       WHERE v.day < ?2 GROUP BY v.player ORDER BY n DESC, last DESC LIMIT 100`, me, +m[1]).all()).results;
-    if (m[1].startsWith('records/')) return { rows: results.map(r => ({ ...r, me: !!r.me })), votes: n, idea: n ? idea : null, wins: [] };
+    if (m[1].startsWith('records/')) return { rows: results.map(r => ({ ...r, me: !!r.me })), votes: n, idea: n && idea.id > after ? idea : null, wins: [] };
     // `crown` et `prix` : la saison d'avant. `race` : la course en cours, sans la journée du jour. Les règles sont dans points.js.
     // ponytail: relit deux saisons à chaque fois, garder le résultat des saisons finies au-delà de quelques dizaines de joueurs.
     const day = +m[1], s = seasonOf(day), old = s.no > 1 ? seasonOf(numDay(jour(s.from) - 1)) : null, court = l => l.map(p => ({ name: p.name, n: p.n, me: p.player === me }));
     const [avant, encours] = await Promise.all([old ? rangs(q, old) : [], rangs(q, s)]), crown = old ? court(couronne(bilan(avant, old))) : [], race = court(bilan(encours, s, day - 1).filter(p => p.n));
     const gagnes = old && auxPoints(old) && crown.length ? prix(avant, (await q('SELECT victim AS player, count(*) AS n FROM tartes WHERE day BETWEEN ? AND ? GROUP BY victim', old.from, old.to).all()).results, { ...old, mi: numDay(jour(old.from) + (old.total >> 1) - 1) }).map(p => ({ id: p.id, n: p.n, qui: court(p.qui) })) : [];
     const tarte = await q('SELECT p.name, t.quoi FROM tartes t JOIN players p ON p.id = t.player WHERE t.victim = ? AND t.day = ? AND t.seen = 0 ORDER BY t.id DESC LIMIT 1', me, day).first();
-    return { rows: results.map(r => ({ ...r, me: !!r.me })), votes: n, idea: n ? idea : null, wins: wins.map(w => ({ ...w, me: !!w.me })), crown, race, tarte, prix: gagnes };
+    return { rows: results.map(r => ({ ...r, me: !!r.me })), votes: n, idea: n && idea.id > after ? idea : null, wins: wins.map(w => ({ ...w, me: !!w.me })), crown, race, tarte, prix: gagnes };
   }
   // Classement de la saison en cours. `move` : places gagnées hier. `auj` : points de la journée en cours, provisoires.
   if ((m = /^GET \/saison\/(\d{8})$/.exec(key))) {
@@ -191,7 +192,7 @@ async function route(req, env, path, ctx) {
   if (key === 'GET /ideas') {
     const [ideas, comments] = await env.DB.batch([
       q(`SELECT i.id, de AS name, texte AS text, pour, contre, statut, ends - unixepoch() AS "left", i.player = ?1 AS me, v.yes AS vote
-        FROM idees i LEFT JOIN votes v ON v.idea = i.id AND v.player = ?1 ORDER BY statut = 'vote' DESC, i.id DESC LIMIT 50`, me),
+        FROM idees i LEFT JOIN votes v ON v.idea = i.id AND v.player = ?1 ORDER BY (statut = 'vote' AND i.player <> ?1 AND v.yes IS NULL) DESC, statut = 'vote' DESC, i.id DESC LIMIT 50`, me),
       q('SELECT c.idea, p.name, c.text FROM comments c JOIN players p ON p.id = c.player ORDER BY c.id')]);
     return { ideas: ideas.results.map(i => ({ ...i, me: !!i.me, comments: comments.results.filter(c => c.idea === i.id).map(({ name, text }) => ({ name, text })) })) };
   }
