@@ -326,6 +326,13 @@ test('API', { skip: !API }, async t => {
   assert.equal((await call(b, 'PUT', `/ideas/${id}/vote`, { yes: 1 })).status, 400);
   assert.equal((await call(b, 'PUT', '/ideas/999999999/vote', { yes: true })).status, 404);
   const before = await todo(b), ask = (await call(b, 'GET', `/board/${day}`)).idea; assert.ok(ask.id <= id && ask.name && ask.text);
+  const { id: own } = await call(b, 'POST', '/ideas', { text: 'Mon idée' });
+  const pending = (await call(b, 'GET', '/ideas')).ideas;
+  assert.equal(pending[0].id, id); // avant sa propre idée, pourtant plus récente
+  assert.ok(pending.some(i => i.id === own));
+  const deferred = await call(b, 'GET', `/board/${day}?after=${id}`);
+  assert.equal(deferred.votes, before); assert.equal(deferred.idea, null);
+  assert.equal((await call(b, 'GET', `/board/${day}?after=${id - 1}`)).idea.id, id);
   assert.notEqual((await call(a, 'GET', `/board/${day}`)).idea?.id, id);   // jamais sa propre idée
   await call(b, 'PUT', `/ideas/${id}/vote`, { yes: false }); await call(b, 'PUT', `/ideas/${id}/vote`, { yes: true }); await call(x, 'PUT', `/ideas/${id}/vote`, { yes: false });
   assert.equal(await todo(b), before - 1);
