@@ -79,7 +79,7 @@ export function create(env) {
     say(p ? 'Parfait !' : d < GOOD + 1 ? 'Bien lâché !' : sky1 ? 'Tout droit !' : e > 100 || e < -100 ? 'Oups…' : e > IDEAL ? 'Trop tôt !' : 'Trop tard !', p ? '#ffe14d' : '#ffffff', p ? 38 : 26);
     snd.noise(0.5, { v: 0.12, f: 500, to: 2400 }); snd.tone(260, 0.4, { v: 0.12, to: 900 }); env.vib(p ? 30 : 15);
     w.burst(g.x, g.y, ['#ffffff', '#ffd0d8'], p ? 22 : 10, { sp: 260, g: 60 });
-    if (p) { snd.good(); fx.freeze(0.07); fx.shake(9); w.ring(g.x, g.y, '#ffe14d', 10, 120, 0.5, 14); }
+    if (p) { env.feat?.(); snd.good(); fx.freeze(0.07); fx.shake(9); w.ring(g.x, g.y, '#ffe14d', 10, 120, 0.5, 14); }
   }
 
   function flapNow() {

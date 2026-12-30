@@ -212,7 +212,7 @@ export function create(env) {
   }
   function clear() {
     g.ph = 'out'; g.pt = 0; const fast = Math.max(0, Math.round((5 + g.cubes * 0.45 - (g.clock - g.t0)) * 20)), last = g.lv === TABLEAUX - 1;
-    const pts = 150 * g.lv + 50 + fast; add(pts); say(last ? 'Tout est livré !' : fast > 60 ? 'Net et vite !' : 'Net !', 28, 1, '+' + nf(pts));
+    const pts = 150 * g.lv + 50 + fast; if (fast > 60) env.feat?.(); add(pts); say(last ? 'Tout est livré !' : fast > 60 ? 'Net et vite !' : 'Net !', 28, 1, '+' + nf(pts));
     for (let i = 0; i < 5; i++) fx.burst(CX + (i - 2) * 50, CY - 30, COL, 12, { sp: 300, r: 5.5, g: 420, up: 160, life: 1.1 });
     fx.freeze(0.05); snd.win(); env.vib([20, 40, 30]);
     if (last) { add(Math.round(g.left * 40)); env.end(1.6); }

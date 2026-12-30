@@ -337,7 +337,7 @@ export function create(env) {
     g.score += b; env.score(g.score);
     dire(n === tabs.length ? 'Tous sauvés !' : n ? n + ' sauvé' + (n > 1 ? 's' : '') + ' sur ' + tabs.length : 'Protège Pépin !', n > 3 ? JAUNE : '#ffffff', 30, 1.7, 300);
     if (b) fx.text(200, 344, '+' + nf(b), '#ffffff', 26, 1.7);
-    if (n > 3) { snd.win(); for (let i = 0; i < 5; i++) fx.burst(60 + i * 70, 300 + (i % 2) * 60, [JAUNE, VERT, VIOLET, BRAISE], 14, { sp: 280, r: 5, up: 180, life: 1.1 }); } else if (n) snd.good(); else snd.bad(); env.end(1.6);
+    if (n > 3) { snd.win(); env.feat?.(); for (let i = 0; i < 5; i++) fx.burst(60 + i * 70, 300 + (i % 2) * 60, [JAUNE, VERT, VIOLET, BRAISE], 14, { sp: 280, r: 5, up: 180, life: 1.1 }); } else if (n) snd.good(); else snd.bad(); env.end(1.6);
   }
   function pas(dt) {
     if (!g.fin && g.phase !== 'gagne') g.t += dt; g.p += dt; const ep = g.ep, r = DUREE - g.t;

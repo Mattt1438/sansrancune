@@ -239,3 +239,10 @@ dialog .err{color:var(--ink);font-weight:800;min-height:1.4em;margin:-4px auto 0
 .medal progress{width:100%;height:7px;accent-color:var(--accent)}
 .medal b{font-size:13px}
 .btn.newBadges{background:#ffda56;color:#532700;font-size:15px;min-height:42px;margin-bottom:16px}
+.badgeHead{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.badgeHead .btn.link{width:auto;margin:0;padding:0 6px}
+.badgeStatus:not(:empty){display:block;margin-top:10px}
+.medal b small{text-transform:capitalize;color:var(--dim)}
+.medal.bronze.earned span{background:#f5b485;box-shadow:inset 0 -4px #bd6a36}
+.medal.argent.earned span{background:#e4ecf4;color:#425169;box-shadow:inset 0 -4px #8b9aaf}
+.medal.diamant.earned span{background:#8ef5ff;color:#104974;box-shadow:inset 0 -4px #28b9df}

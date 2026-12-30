@@ -124,7 +124,7 @@ export function create(env) {
   function fini(why) {
     const b = g.b, o = g.o; g.phase = 'fin'; g.vt = 0; g.why = why; g.slow = 1; if (why === 'tard') g.trait = null; g.leve = false; g.choc = 0; g.score0 = g.score;
     if (why === 'but') {
-      const n = note(b, o), m = fois(g.serie), pts = Math.round(n.pts * m); g.n = n; g.score += pts; g.serie += n.star ? 2 : 1; g.rates = 0; env.score(g.score); g.bilan.push(n.star ? 2 : 1);
+      const n = note(b, o), m = fois(g.serie), pts = Math.round(n.pts * m); g.n = n; g.score += pts; g.serie += n.star ? 2 : 1; g.rates = 0; env.score(g.score); g.bilan.push(n.star ? 2 : 1); if (g.bilan.length >= 10 && g.bilan.slice(-10).every(Boolean)) env.feat?.();
       g.beau = n.eff > 0.55 && n.coin > 0.35 || n.coin > 0.8 || n.star || n.contre; g.choc = b.cool || n.contre ? 2 : g.beau ? 1 : 0; apres(why);
       g.effets.push(droit(b.B, b.lun) ? 0 : b.B); g.cotes.push(b.rx); g.gants.push({ x: b.rx, y: clamp(b.y, 14, 134), t: 0 }); while (g.gants.length > (tirs[g.i + 1] || o).cap) g.gants.shift();
       const [X, Y] = S(ex(b.x, 1), ey(b.y, 1)); fx.text(X, Math.max(Y - 14, 190), '+' + nf(pts), pal.accent, 25, 1); fx.freeze(g.beau ? 0.08 : 0.045); fx.shake(g.beau ? 9 : 5); fx.burst(X, Y, [pal.accent, '#ffffff', '#ff5d73'], g.beau ? 26 : 12, { sp: 260 }); if (g.beau) fx.ring(X, Y, '#ffffff', 10, 90, 0.5, 9);

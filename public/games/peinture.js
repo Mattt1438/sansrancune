@@ -217,7 +217,7 @@ export function create(env) {
     g.ph = 'out'; g.pt = 0; g.q = -1; I.out = g.balls[0].c; I.e = e; g.hung.push(I); g.done++; g.joy = e < 4 ? 1.2 : 0;
     add(pts); say(e ? e === 1 ? 'Un coup de trop' : e + ' coups de trop' : g.parfaits > 1 ? 'Parfait ×' + g.parfaits : 'Parfait !', '+' + nf(pts), 1.15, e ? 21 : 29);
     g.fin += q; if (last) add(g.left * 16 * (g.fin / SLOTS.length) ** 3);
-    fx.freeze(0.05); if (!e) { snd.win(); for (let i = 0; i < 4; i++) fx.burst(CX + (i - 1.5) * 80, I.y + 60, [...I.col, '#ffffff', '#ffd23f'], 11, { sp: 300, r: 6, up: 180, g: 420, life: 1 }); } else if (e < 4) snd.good(); else snd.note(4); env.vib(e ? 20 : [20, 40, 30]);
+    fx.freeze(0.05); if (!e) { snd.win(); env.feat?.(); for (let i = 0; i < 4; i++) fx.burst(CX + (i - 1.5) * 80, I.y + 60, [...I.col, '#ffffff', '#ffd23f'], 11, { sp: 300, r: 6, up: 180, g: 420, life: 1 }); } else if (e < 4) snd.good(); else snd.note(4); env.vib(e ? 20 : [20, 40, 30]);
   }
 
   function update(dt) {

@@ -5,8 +5,9 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { GAMES, SEASONS, gameOf, seasonOf, enEssai, dayNum, numDay } from '../public/games/index.js';
+import { challenges, achievements, collection } from '../public/badges.js';
 import { AIDE } from '../public/aide.js';
-import { load, record, ever, achievements, place, clock, today } from '../public/store.js';
+import { load, record, ever, place, clock, today } from '../public/store.js';
 
 test('calendrier : stable, équitable, sans répétition', () => {
   const s = SEASONS.at(-1), n = s.games.length, days = Array.from({ length: n * 40 }, (_, i) => numDay(dayNum(s.from) + i)), l = days.map(gameOf);
@@ -212,7 +213,7 @@ test('ex æquo du 29 décembre : rangs, points et victoires se partagent', async
   db.close();
 });
 
-test('couronne : le plus de points de la saison d’avant, lancement compris, sans la journée en cours', async () => {
+test('couronne : le plus de points de la saison d’avant, lancement compris, sans la journée en cours', async t => {
   const { default: worker } = await import('../worker/index.js'), db = new DatabaseSync(':memory:'), dir = new URL('../worker/migrations/', import.meta.url); for (const f of readdirSync(dir).sort()) db.exec(readFileSync(new URL(f, dir), 'utf8'));
   // D1 imité par SQLite : juste ce que le classement utilise.
   const DB = { prepare: sql => ({ bind: (...a) => { const p = Object.fromEntries(a.map((v, i) => [i + 1, v])), all = () => /\?1/.test(sql) ? db.prepare(sql).all(p) : db.prepare(sql).all(...a); return { all: async () => ({ results: all() }), first: async () => all()[0] ?? null }; } }), batch: l => Promise.all(l.map(q => q.all())) };
@@ -223,6 +224,13 @@ test('couronne : le plus de points de la saison d’avant, lancement compris, sa
   const vu = async d => { const r = await worker.fetch(new Request(`https://x.test/api/board/${d}`, { headers: { authorization: 'Bearer ' + tok } }), { DB, LIMIT: { limit: async () => ({ success: true }) } }, {}), j = await r.json(); assert.equal(r.status, 200, j.error); return [j.crown, j.race].map(l => l.map(w => w.name + w.n + (w.me ? '*' : '')).join(' ')); };
   assert.deepEqual(await vu(20261222), ['', 'Bob5 Ana3* Cam2']); assert.deepEqual(await vu(20261226), ['', 'Ana8* Bob8 Cam4']); assert.deepEqual(await vu(20270119), ['', 'Cam14 Ana14* Bob13']);
   assert.deepEqual(await vu(20270120), ['Ana24*', '']); assert.deepEqual(await vu(20270122), ['Ana24*', 'Bob10 Ana6* Cam6']); assert.deepEqual(await vu(20270219), ['Bob13', '']);   // la finale du 19 janvier compte double
+  t.mock.method(Date, 'now', () => Date.UTC(2027, 0, 20));
+  db.prepare('UPDATE scores SET best = 89 WHERE player = ? AND day = 20270119').run('b');
+  db.prepare('INSERT INTO ideas (player, text, ends) VALUES (?, ?, 0)').run(hash, 'Un défi');
+  db.exec("INSERT INTO votes VALUES (1, 'b', 1)");
+  const response = await worker.fetch(new Request('https://x.test/api/badges/20270120', { headers: { authorization: 'Bearer ' + tok } }), { DB, LIMIT: { limit: async () => ({ success: true }) } }, {});
+  assert.deepEqual(await response.json(), { votes: 0, idea: 1, edge: 1, crown: true, wins: { essaim: 2 } });
+
 });
 
 test('saison aux points : barème, cinq journées effacées, finale double, égalités, prix', async () => {
@@ -327,11 +335,12 @@ test('API', { skip: !API }, async t => {
   const a2 = tok(), mien = async t => (await call(t, 'GET', '/me')).days?.find(r => r.day === day), avant = await mien(a);
   assert.equal((await call(a2, 'PUT', '/me', { name: Ana.toUpperCase().replace('A', 'À') })).status, 409);
   assert.equal((await call(a2, 'GET', '/me')).status, 401);
-  await call(a2, 'PUT', '/me', { name: 'Tmp ' + u }); await call(a2, 'POST', '/scores', { scores: [{ ...g, first: 700, best: 800, tries: 2, time: 5 }] }); await call(a2, 'PUT', '/gouts', { gouts: { [jeu]: false } });
+  await call(a2, 'PUT', '/me', { name: 'Tmp ' + u }); await call(a2, 'POST', '/scores', { scores: [{ ...g, first: 700, best: 800, tries: 2, time: 5, feat: true }] }); await call(a2, 'PUT', '/gouts', { gouts: { [jeu]: false } });
   await call(a2, 'PUT', `/ideas/${id}/vote`, { yes: true }); assert.equal((await idea(a)).pour, 2);
   assert.equal((await call(a2, 'PUT', '/me', { name: Ana, claim: true })).name, Ana); assert.deepEqual(await total(), { game: jeu, pour: 1, contre: 1 });   // un seul avis par joueur
+  assert.equal((await call(b, 'GET', `/badges/${day}`)).votes, 1);
   assert.equal((await idea(a2)).me, true); assert.equal((await idea(a)).pour, 1);   // devenu l'auteur, son vote ne compte plus
-  assert.deepEqual(await mien(a2), { ...avant, best: 800, tries: avant.tries + 2, time: avant.time + 5 });
+  assert.deepEqual(await mien(a2), { ...avant, feat: 1, best: 800, tries: avant.tries + 2, time: avant.time + 5 });
   assert.deepEqual(await mien(a), await mien(a2));
   assert.equal((await call(a, 'GET', `/board/${day}`)).rows.filter(r => r.name.endsWith(u) && r.name !== Bob).length, 1);
   assert.equal((await call(a2, 'PUT', '/me', { name: Ana })).status, 200);
@@ -358,16 +367,34 @@ test('API', { skip: !API }, async t => {
   await joue(m1, 4); assert.equal((await tarte(m2)).quoi, 'tarte'); await joue(m2, 5); assert.equal(await tarte(m2), null);   // vengé avant de l'avoir vue : elle disparaît
 });
 
-test('badges : cumul par jeu, seuils inclus et historique restauré', () => {
-  const s = load('{}'), game = 'lancer';
+test('badges : essais cumulés, premier score positif et sauvegarde', () => {
+  const s = load('{}'), game = 'lancer', day = 20261221;
   const earned = state => achievements(state, game).filter(b => b.earned).map(b => b.name);
   record(s, { day: 20261222, game: 'essaim', score: 100, time: 1800 });
-  for (let i = 0; i < 4; i++) record(s, { day: 20261221, game, score: 0, time: i ? 1 : 296 });
   assert.deepEqual(earned(s), []);
-  record(s, { day: 20270126, game, score: 10, time: 1 });
-  assert.deepEqual(earned(s), ['Décollage', 'Encore une', 'En rythme']);
-  for (let i = 0; i < 19; i++) record(s, { day: 20270126, game, score: 10, time: i ? 1 : 1481 });
-  assert.equal(earned(s).length, 3);
-  record(s, { day: 20270126, game, score: 11, time: 1 });
-  assert.equal(earned(load(JSON.stringify(s))).length, 6);
+  for (const score of [0, 10, 19]) record(s, { day, game, score, time: 100 });
+  assert.deepEqual(earned(s), ['Premier pas', 'Progression']);
+  record(s, { day, game, score: 20, time: 100, feat: true });
+  for (let i = 0; i < 6; i++) record(s, { day: 20270126, game, score: 1, time: i ? 1 : 195 });
+  assert.deepEqual(earned(load(JSON.stringify(s))), ['Premier pas', 'Accro', 'En rythme', 'Progression', 'Exploit', 'Angle idéal']);
+});
+
+test('400 badges : le dernier exige les 399 autres', () => {
+  const s = load('{}'), all = () => Object.values(collection(s)).flat();
+  assert.deepEqual(Object.keys(challenges).sort(), Object.keys(GAMES).filter(id => !enEssai(id)).sort());
+  assert.equal(all().length, 400);
+  assert.equal(all().some(b => b.earned), false);
+  s.honors = { wins: {}, edge: true, crown: true, idea: true, votes: 9 };
+  for (let i = 0; i < 30; i++) {
+    const d = numDay(dayNum(20261221) + i), game = gameOf(d);
+    s.days[d] = { game, tries: 100, time: 3600, first: 1, best: 100000, feat: true };
+    s.honors.wins[game] = 3;
+    assert.equal(achievements(s, game).length, 13);
+    assert.match(readFileSync(new URL('../public/games/' + game + '.js', import.meta.url), 'utf8'), /env\.feat/);
+  }
+  assert.deepEqual(all().filter(b => !b.earned).map(b => b.name), ['Citoyen', 'Sans rancune']);
+  s.honors.votes++;
+  assert.equal(all().filter(b => b.earned).length, 400);
+  delete s.days[20270101];
+  assert.ok(collection(s).global.slice(0, 3).every((b, i) => b.earned === (i === 1)));
 });

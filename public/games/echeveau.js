@@ -102,7 +102,7 @@ export function create(env) {
   }
   const rafle = () => Math.max(0, ...g.suite) === g.T.L.n;   // tout le tableau d'un coup
   function vide() {
-    const p = Math.round(prime()); g.faits++; if (g.lv && rafle()) g.rafles++; if (p) { add(p); fx.text(312, 128, 'Rapide +' + p, '#ffe08a', 14, 1.2); }
+    const p = Math.round(prime()); g.faits++; if (g.lv && rafle()) { g.rafles++; env.feat?.(); } if (p) { add(p); fx.text(312, 128, 'Rapide +' + p, '#ffe08a', 14, 1.2); }
     if (g.lv === PLAN.length - 1) { const b = Math.ceil(g.left) * 30; add(b); g.ph = 'gagne'; g.pt = 0; g.fin = `+${nf(b)} pour ${Math.ceil(g.left)} s`; env.side(Math.ceil(g.left) + ' s'); env.end(2.7); }
     else { g.ph = 'out'; g.pt = 0; }
   }
