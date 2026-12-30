@@ -6,7 +6,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { GAMES, SEASONS, gameOf, seasonOf, enEssai, dayNum, numDay } from '../public/games/index.js';
 import { AIDE } from '../public/aide.js';
-import { load, record, ever, place, clock, today } from '../public/store.js';
+import { load, record, ever, achievements, place, clock, today } from '../public/store.js';
 
 test('calendrier : stable, équitable, sans répétition', () => {
   const s = SEASONS.at(-1), n = s.games.length, days = Array.from({ length: n * 40 }, (_, i) => numDay(dayNum(s.from) + i)), l = days.map(gameOf);
@@ -356,4 +356,18 @@ test('API', { skip: !API }, async t => {
   assert.equal((await call(m2, 'PUT', '/tarte', { day, quoi: 'octave' })).ok, true); assert.deepEqual(await tarte(m1), { name: 'Lui ' + u, quoi: 'octave' });
   await call(m1, 'DELETE', '/tarte'); assert.equal(await tarte(m1), null);
   await joue(m1, 4); assert.equal((await tarte(m2)).quoi, 'tarte'); await joue(m2, 5); assert.equal(await tarte(m2), null);   // vengé avant de l'avoir vue : elle disparaît
+});
+
+test('badges : cumul par jeu, seuils inclus et historique restauré', () => {
+  const s = load('{}'), game = 'lancer';
+  const earned = state => achievements(state, game).filter(b => b.earned).map(b => b.name);
+  record(s, { day: 20261222, game: 'essaim', score: 100, time: 1800 });
+  for (let i = 0; i < 4; i++) record(s, { day: 20261221, game, score: 0, time: i ? 1 : 296 });
+  assert.deepEqual(earned(s), []);
+  record(s, { day: 20270126, game, score: 10, time: 1 });
+  assert.deepEqual(earned(s), ['Décollage', 'Encore une', 'En rythme']);
+  for (let i = 0; i < 19; i++) record(s, { day: 20270126, game, score: 10, time: i ? 1 : 1481 });
+  assert.equal(earned(s).length, 3);
+  record(s, { day: 20270126, game, score: 11, time: 1 });
+  assert.equal(earned(load(JSON.stringify(s))).length, 6);
 });
