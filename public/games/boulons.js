@@ -333,7 +333,7 @@ export function create(env) {
     if (!g.lead && g.ph === 'jeu') clear();
   }
   function clear() {
-    g.ph = 'out'; g.pt = 0; g.done++; const lv = g.lv, last = lv === COUNT - 1, T = g.clock - g.t0, fast = Math.max(0, (3 + g.M.n * 0.95 - T) * (6 + 3 * lv)), neat = (PLACES - 1 - g.peak) * 12 * (lv + 1), pts = 60 * (lv + 1) + fast + neat;
+    g.ph = 'out'; g.pt = 0; g.done++; if (g.done >= 3) env.feat?.(); const lv = g.lv, last = lv === COUNT - 1, T = g.clock - g.t0, fast = Math.max(0, (3 + g.M.n * 0.95 - T) * (6 + 3 * lv)), neat = (PLACES - 1 - g.peak) * 12 * (lv + 1), pts = 60 * (lv + 1) + fast + neat;
     add(pts); say(g.peak === 0 && lv ? 'Réserve intacte !' : fast > 40 + 30 * lv ? 'Net et vite !' : 'Démontée !', g.peak || !lv ? 28 : 23, 1.05, '+' + nf(pts));
     fx.freeze(0.05); snd.win(); env.vib([20, 40, 30]); fx.shake(6);
     snd.tone(500, 0.25, { type: 'square', v: 0.05, to: 1100, at: 0.12 });

@@ -353,7 +353,7 @@ export function create(env) {
     if (g.hand) game.cancel(); if (g.due && !worst().T) judge();   // une pose juste compte, même si Pépin n'a pas eu le temps de partir
     if (g.m.near && !g.m.done) soso();
     const straight = g.ph === 'bravo'; g.ph = 'fin'; g.t = 0; const n = g.out.filter(Boolean).length, p = g.out.filter(v => v >= 1).length;
-    g.won = n; for (const o of g.m.all) o.fall = o.h ? { vx: (Math.random() - 0.5) * 120, vy: -60, r: (Math.random() - 0.5) * 5, n: 0 } : null;
+    g.won = n; if (p >= 2) env.feat?.(); for (const o of g.m.all) o.fall = o.h ? { vx: (Math.random() - 0.5) * 120, vy: -60, r: (Math.random() - 0.5) * 5, n: 0 } : null;
     g.end = [`${n} mobile${n > 1 ? 's' : ''}`, p > 1 && p === g.out.length ? 'tous parfaits !' : p > 1 ? `dont ${p} parfaits` : p ? 'dont 1 parfait' : g.tries ? 'vise l’équilibre parfait' : 'accroche tout pour jouer']; g.joy = n ? 0.4 + 0.2 * Math.min(3, p) : 0; if (p > 2) snd.win(); else { snd.note(4); snd.note(2, { at: 0.14 }); snd.note(0, { at: 0.28 }); }
     // Mobile pas droit au gong : le fléau bascule et Pépin finit dans le filet, comme tout le monde
     const b = g.m.beams[0], P = g.pep; if (!straight) { const s = Math.sign(b.T) || 1; b.T = b.R = s * 16; b.flat = false; if (P.st === 'rentre' && P.dur > 0.5) Object.assign(P, { st: 'glisse', b, side: s, u: 1e3, n: 0, vx: 0, vy: 0 }); else if (P.st !== 'glisse') go('glisse', b); }

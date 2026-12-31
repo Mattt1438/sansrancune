@@ -1,5 +1,5 @@
 -- Avancer l'échéance une fois pour toutes, même si un joueur arrive demain.
--- La vue idees conserve le quorum et le calcul du verdict.
+-- La vue idees conserve le calcul du verdict.
 CREATE VIEW votes_complets AS
 SELECT i.id FROM idees i
 WHERE i.statut = 'vote' AND i.ends > unixepoch() AND i.pour + i.contre >= 2

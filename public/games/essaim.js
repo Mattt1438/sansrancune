@@ -182,7 +182,7 @@ export function create(env) {
       snd.pop(e.k0 * 0.5); g.bump = Math.max(g.bump, 0.35);
     }
     if (!g.n) { e.rire = 1; return meurt('Il manquait ' + nf(e.n) + ' drone' + (e.n > 1 ? 's' : '')); }
-    if (!e.n) { g.duel = null; e.mort = g.t; g.kick = 0.8; pr(e.x, e.z, 30); fx.ring(P.x, P.y, ROUGE, 14, 120, 0.45, 12); fx.burst(P.x, P.y, [ROUGE, '#ffffff', '#ff9aa6'], 26, { sp: 320, r: 6, up: 90 }); fx.freeze(0.05); fx.shake(10); snd.thud(0.35); snd.good(); env.vib(30); }
+    if (!e.n) { g.duel = null; env.feat?.(); e.mort = g.t; g.kick = 0.8; pr(e.x, e.z, 30); fx.ring(P.x, P.y, ROUGE, 14, 120, 0.45, 12); fx.burst(P.x, P.y, [ROUGE, '#ffffff', '#ff9aa6'], 26, { sp: 320, r: 6, up: 90 }); fx.freeze(0.05); fx.shake(10); snd.thud(0.35); snd.good(); env.vib(30); }
   }
   function rempart(dt) {
     const w = g.rangs[g.rang - 1 + (g.mur ? 0 : 1)];

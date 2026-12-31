@@ -184,7 +184,7 @@ export function create(env) {
   g.tir = coup;
   const mult = () => 1 + g.serie * 0.25;                             // chaque trou en un fait grimper le suivant, un raté coûte la moitié de la série
   function rentre() {
-    const as = g.coups <= 1, h = g.h; drapeau(h, g.T, F); g.faits++; g.phase = 'entre'; u = 0; if (as) { g.mult = mult(); g.serie = Math.min(4, g.serie + 1); g.ases++; } else { g.mult = 1; g.serie >>= 1; }
+    const as = g.coups <= 1, h = g.h; drapeau(h, g.T, F); g.faits++; g.phase = 'entre'; u = 0; if (as) { g.mult = mult(); g.serie = Math.min(4, g.serie + 1); g.ases++; env.feat?.(); } else { g.mult = 1; g.serie >>= 1; }
     const parf = as && h.et.every(e => !e.on), tri = g.b.reb >= 3, fr = g.b.orb, pts = (BASE[g.coups - 1] ?? 100) * (fr ? 2 : 1); if (fr) g.frondes++;   // passer par une orbite puis rentrer du même coup double le trou
     plus(pts * g.mult + 200 * Math.max(0, 1 - g.T / 10) + (parf ? 300 : 0) + (tri ? 250 : 0) + (buzzer ? 300 : 0), F.x, F.y + 62, as || fr ? '#ffe27a' : WH, as || fr ? 28 : 22);
     dire(buzzer ? 'Au buzzer !' : fr ? `Fronde ! ×${String(g.mult * 2).replace('.', ',')}` : parf ? 'Parfait !' : tri ? 'Triple bande !' : as ? (g.mult > 1 ? `Trou en un ! ×${String(g.mult).replace('.', ',')}` : 'Trou en un !') : g.coups === 2 ? 'Bien joué !' : g.coups === 3 ? 'Pas mal' : 'Ouf !', as || buzzer || tri || fr ? '#ffe27a' : WH); if (fr) { snd.tone(400, 0.5, { v: 0.12, to: 1600 }); fx.ring(F.x, F.y, OR, 20, 150, 0.6, 12); }

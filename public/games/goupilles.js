@@ -342,7 +342,7 @@ export function create(env) {
   function charge(i, m0) { vieux = m0; g.i = i; g.m = monde(plan[i]); g.vise = null; for (let q = 0; q < 24; q++) pas(g.m); calme(g.m); ferme = 0; }
   function gagne() {
     const m = g.m, p = pct(m), k = mult(g.serie), v = Math.round(PTS * p * k);
-    g.serie = Math.min(4, g.serie + 1); g.pts += v; g.faits++; g.plein += p; g.pc = p; g.sauves += m.corps.filter(b => b.t === 'pepin').length; env.score(g.pts); g.tour = 'gagne'; g.tt = 0;
+    g.serie = Math.min(4, g.serie + 1); if (g.faits >= 2) env.feat?.(); g.pts += v; g.faits++; g.plein += p; g.pc = p; g.sauves += m.corps.filter(b => b.t === 'pepin').length; env.score(g.pts); g.tour = 'gagne'; g.tt = 0;
     fx.text(200, 552, '+' + nf(v), '#ffffff', 30, 1); if (k > 1) fx.text(200, 520, 'Série × ' + dec(k), '#ffe14d', 17, 1);
     fx.burst(200, 575, ['#ffe14d', MENTHE, '#ffffff', CORAIL], 22, { sp: 260, up: 160, r: 5 }); fx.ring(200, 620, '#ffffff', 40, 120, 0.4, 8);
     [0, 2, 4].forEach((n, i) => snd.note(4 + g.i + n, { at: i * 0.06 })); env.vib(15);

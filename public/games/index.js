@@ -1,6 +1,8 @@
 import { rng } from '../core.js';
+import { SEASONS, dayNum, numDay } from '../saisons.js';
+export { SEASONS, dayNum, numDay, seasonOf } from '../saisons.js';
 
-// Catalogue et calendrier. Un jeu sans `load` est annoncé mais pas encore jouable.
+// Catalogue. Le calendrier est dans saisons.js. Un jeu sans `load` est annoncé mais pas encore jouable.
 // pal : fond du jeu (bg), fond des écrans s'il doit être plus foncé (ui), encre (texte), accent (bouton) et son texte (on), mer/terre/sommets (planète).
 // perTry : nouvelle donne à chaque essai, la même pour tous (casse-têtes à solution). hand : 'tire', 'tient' ou 'tape', le geste que montre la main de départ.
 // direct : le premier toucher joue déjà le coup (sinon il ne fait que lancer un jeu de tape).
@@ -26,7 +28,34 @@ export const GAMES = {
     pal: { bg: '#1c2350', ink: '#ffffff', accent: '#6be8ff', on: '#06222b', land: '#ff7ab8', sea: '#121738', high: '#ffd1e6' }, load: () => import('./fronde.js') },
   alunissage: { name: 'Alunissage', family: 'Arcade', rule: 'Appuie pour freiner, pose-toi sur la cible.', gesture: 'tape', direct: true,
     pal: { bg: '#d9dcef', ink: '#262048', accent: '#e8481f', on: '#1a0500', land: '#a9afd6', sea: '#bfc4e2', high: '#ffffff' }, load: () => import('./alunissage.js') },
+  demolition: { name: 'Badaboum !', family: 'Arcade', rule: 'Glisse pour tourner. Tape la même couleur.', gesture: 'glisse', hand: 'tape', perTry: true,
+    pal: { bg: '#34256c', ink: '#ffffff', accent: '#ffdb55', on: '#361f46', land: '#ff647d', sea: '#5035aa', high: '#ffda80' }, load: () => import('./demolition.js') },
+  chamboule: { name: 'Chamboule-tout', family: 'Arcade', rule: 'Tape où lancer, fais tout tomber.', gesture: 'tape', direct: true, perTry: true,
+    pal: { ui: '#a81f30', bg: '#2c1a4d', ink: '#ffffff', accent: '#ffd23f', on: '#3a2500', land: '#fff3d6', sea: '#d8343f', high: '#38c6b4' }, load: () => import('./chamboule.js') },
+  slalom: { name: 'Slalom géant', family: 'Arcade', unit: 'm', rule: 'Tape pour tourner, frôle les piquets.', gesture: 'tape', direct: true,
+    pal: { bg: '#efe8ff', ink: '#2a1660', accent: '#d11a3c', on: '#ffffff', land: '#ffffff', sea: '#c9b8f2', high: '#ff8a9c' }, load: () => import('./slalom.js') },
+  hockey: { name: 'Gardien givré', family: 'Arcade', rule: 'Glisse le gardien, arrête les rondelles.', gesture: 'glisse',
+    pal: { bg: '#12325f', ink: '#ffffff', accent: '#ff5d52', on: '#2a0400', land: '#ffffff', sea: '#0c2447', high: '#bfe6ff' }, load: () => import('./hockey.js') },
+  basket: { name: 'Panier volant', family: 'Arcade', rule: 'Tape pour rebondir jusqu’au panier.', gesture: 'tape', direct: true,
+    pal: { bg: '#ffd9a8', ink: '#3b1a10', accent: '#5a2bc4', on: '#ffffff', land: '#ff8636', sea: '#f2b777', high: '#ffffff' }, load: () => import('./basket.js') },
+  grandprix: { name: 'Grand Prix', family: 'Arcade', rule: 'Appuie pour freiner, juste avant le virage.', gesture: 'tape', direct: true,
+    pal: { bg: '#d8f0c8', ink: '#1d2b1a', accent: '#c4152b', on: '#ffffff', land: '#7cc36a', sea: '#a9d894', high: '#ffffff' }, load: () => import('./grandprix.js') },
+  peche: { name: 'Pêche aux comètes', family: 'Arcade', rule: 'Descends en évitant tout, remonte en attrapant.', gesture: 'glisse',
+    pal: { bg: '#0a5f86', ink: '#ffffff', accent: '#ffb52b', on: '#331f00', land: '#ff8f6b', sea: '#07435f', high: '#d6f4ff' }, load: () => import('./peche.js') },
+  // Coup d'œil, oreille et mémoire
+  moitie: { name: 'Pile la moitié', family: 'Arcade', rule: 'Coupe en deux parts égales, d’un trait.', gesture: 'glisse', perTry: true,
+    pal: { bg: '#f6efe4', ink: '#2b1a3a', accent: '#0b7a53', on: '#ffffff', land: '#ff9d5c', sea: '#dccfb8', high: '#ffffff' }, load: () => import('./moitie.js') },
+  foule: { name: 'Où est Pépin ?', family: 'Arcade', rule: 'Trouve Pépin dans la foule, tape-le.', gesture: 'tape', direct: true, perTry: true,
+    pal: { bg: '#ff8fb8', ink: '#3d0a2a', accent: '#3d0a2a', on: '#ffffff', land: '#ffe08a', sea: '#ec6f9f', high: '#ffffff' }, load: () => import('./foule.js') },
+  fanfare: { name: 'La fanfare', family: 'Arcade', rule: 'Tape en mesure avec l’orchestre.', gesture: 'tape', direct: true,
+    pal: { bg: '#6b0f2a', ink: '#ffffff', accent: '#ffc94a', on: '#3a2200', land: '#ffc94a', sea: '#4a081b', high: '#ffe9c2' }, load: () => import('./fanfare.js') },
+  dalles: { name: 'Chemin de lune', family: 'Casse-tête', rule: 'Retiens le chemin, puis refais-le.', gesture: 'tape', direct: true, perTry: true,
+    pal: { bg: '#43281e', ink: '#ffffff', accent: '#7df0c8', on: '#06302a', land: '#c99a6b', sea: '#291b14', high: '#fff0d2' }, load: () => import('./dalles.js') },
   // Pub : ceux qu'on voit dans les pubs, mais pour vrai
+  tourneboule: { name: 'Tourneboule', family: 'Arcade', rule: 'Tourne le labyrinthe, fais tomber Pépin dehors.', gesture: 'glisse',
+    pal: { bg: '#1d4d3b', ink: '#ffffff', accent: '#ffd166', on: '#332200', land: '#9fe8b4', sea: '#143629', high: '#e9ffd9' }, load: () => import('./tourneboule.js') },
+  evasion: { name: 'La grande évasion', family: 'Arcade', rule: 'Glisse : de côté, en haut, en bas. Frôle tout.', gesture: 'glisse',
+    pal: { bg: '#3b2f8c', ink: '#ffffff', accent: '#3fe0a0', on: '#06321f', land: '#ff8f6b', sea: '#241c63', high: '#ffe0b0' }, load: () => import('./evasion.js') },
   essaim: { name: 'Essaim', family: 'Pub', rule: 'Glisse, fais grossir l’essaim, évite les scies.', gesture: 'glisse',
     pal: { ui: '#087376', bg: '#0fa3a3', ink: '#ffffff', accent: '#ffd23f', on: '#3a2500', land: '#ffd23f', sea: '#0b7285', high: '#fff3c4' }, load: () => import('./essaim.js') },
   trounoir: { name: 'Trou noir', family: 'Pub', rule: 'Glisse et avale tout, sauf les mines.', gesture: 'glisse',
@@ -71,21 +100,6 @@ export const GAMES = {
 };
 for (const id in GAMES) GAMES[id].id = id;
 
-// Calendrier. Ne JAMAIS modifier une saison entamée : ajouter une saison datée plus tard.
-// Ainsi un téléphone pas encore à jour joue le même jeu que les autres, et l'historique ne bouge pas.
-export const SEASONS = [
-  { from: 20261221, games: ['lancer', 'essaim', 'trounoir', 'carrousel'] },
-  { from: 20261225, games: ['tremplin', 'golf', 'rover', 'goupilles', 'passerelle', 'tour', 'boulons', 'bouchon',
-    'penalty', 'sumo', 'alunissage', 'rempart', 'cascade', 'boule', 'fioles', 'triplette', 'curling',
-    'arc', 'fronde', 'lavage', 'peinture', 'echeveau', 'soute', 'aiguillage', 'fusion', 'balance'] },
-  // Listes en toutes lettres : ajouter un jeu à GAMES ne doit pas changer une saison entamée. Ordre choisi pour qu'un jeu revienne après 20 jours au moins.
-  { from: 20270120, games: ['sumo', 'bouchon', 'tour', 'goupilles', 'alunissage', 'lavage', 'lancer', 'penalty', 'rover', 'golf',
-    'fronde', 'curling', 'echeveau', 'essaim', 'boulons', 'fusion', 'aiguillage', 'cascade', 'triplette', 'tremplin',
-    'boule', 'arc', 'trounoir', 'peinture', 'fioles', 'passerelle', 'balance', 'soute', 'carrousel', 'rempart'] },
-];
-
-export const dayNum = d => Math.round(Date.UTC(Math.floor(d / 10000), Math.floor(d / 100) % 100 - 1, d % 100) / 864e5);
-export const numDay = n => { const d = new Date(n * 864e5); return d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate(); };
 export function gameOf(day) {
   const s = SEASONS.findLast(s => s.from <= day) || SEASONS[0], n = s.games.length;
   const i = Math.max(0, dayNum(day) - dayNum(s.from)), order = c => rng(s.from + c * 7919).shuffle(s.games);
@@ -93,4 +107,6 @@ export function gameOf(day) {
   if (c && n > 2 && o[0] === order(c - 1).at(-1)) [o[0], o[1]] = [o[1], o[0]];  // jamais deux jours de suite le même (le dernier ne bouge pas)
   return o[i % n];
 }
+// Pas encore dans une saison : à l'entraînement seulement.
+export const enEssai = id => !SEASONS.some(s => s.games.includes(id));
 export const seedOf = day => Math.imul(day, 2654435761) >>> 0;
