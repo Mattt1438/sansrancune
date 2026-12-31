@@ -171,8 +171,11 @@ async function route(req, env, path, ctx) {
     const cursor = Number(new URL(req.url).searchParams.get('after')), after = Number.isSafeInteger(cursor) ? cursor : 0;
     const { n = 0, ...idea } = await q('SELECT i.id, de AS name, texte AS text, count(*) OVER () AS n FROM idees i WHERE statut = ?1 AND player <> ?2 AND NOT EXISTS (SELECT 1 FROM votes WHERE idea = i.id AND player = ?2) ORDER BY (i.id > ?3) DESC, i.id LIMIT 1', 'vote', me, after).first() || {};
     // `wins` : victoires des journées finies avant celle-ci. `last` : la dernière. ponytail: relit tous les scores, garder un total par joueur au-delà de quelques milliers de lignes.
-    const wins = m[1].startsWith('records/') ? [] : (await q(`SELECT p.name, count(*) AS n, max(v.day) AS last, v.player = ?1 AS me FROM victoires v JOIN players p ON p.id = v.player
-      WHERE v.day < ?2 GROUP BY v.player ORDER BY n DESC, last DESC LIMIT 100`, me, +m[1]).all()).results;
+    // Le 1er janvier 1970 était un jeudi. Le jour demandé suit le calendrier du joueur.
+    const d = dayNum(+m[1]);
+    const monday = Number.isFinite(d) ? +new Date((d - (d + 3) % 7) * 864e5).toISOString().slice(0, 10).replaceAll('-', '') : 0;
+    const wins = m[1].startsWith('records/') ? [] : (await q(`SELECT p.name, count(*) AS n, sum(v.day >= ?3) AS week, max(v.day) AS last, v.player = ?1 AS me FROM victoires v JOIN players p ON p.id = v.player
+      WHERE v.day < ?2 GROUP BY v.player ORDER BY n DESC, last DESC`, me, +m[1], monday).all()).results;
     if (m[1].startsWith('records/')) return { rows: results.map(r => ({ ...r, me: !!r.me })), votes: n, idea: n && idea.id > after ? idea : null, wins: [] };
     // `crown` et `prix` : la saison d'avant. `race` : la course en cours, sans la journée du jour. Les règles sont dans points.js.
     // ponytail: relit deux saisons à chaque fois, garder le résultat des saisons finies au-delà de quelques dizaines de joueurs.
@@ -208,7 +211,8 @@ async function route(req, env, path, ctx) {
       if (typeof b.yes !== 'boolean') throw new Refus(400, 'Vote invalide.');
       if (idea.player === me) throw new Refus(403, 'On ne vote pas pour sa propre idée.');
       if (idea.statut !== 'vote') throw new Refus(409, 'Le vote est terminé.');
-      await q('INSERT INTO votes (idea, player, yes) VALUES (?, ?, ?) ON CONFLICT (idea, player) DO UPDATE SET yes = excluded.yes', id, me, +b.yes).run();
+      const result = await q(`INSERT INTO votes (idea, player, yes) SELECT id, ?, ? FROM idees WHERE id = ? AND statut = 'vote' ON CONFLICT (idea, player) DO UPDATE SET yes = excluded.yes`, me, +b.yes, id).run();
+      if (!result.meta.changes) throw new Refus(409, 'Le vote est terminé.');
       return { ok: true };
     }
     if (m[1] === 'POST' && m[3] === 'comments') {

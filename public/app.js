@@ -11,7 +11,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const S = load(); Snd.muted = S.muted;
 const persist = () => save(S);
-const VERSION = '32';
+const VERSION = '33';
 const TAB = Math.random();               // distingue les onglets ouverts en même temps
 let day = today(), game = GAMES[gameOf(day)], boardDay = day, vue = 'jour', records = false;   // vue : jour, saison ou records
 const val = (n, g = game) => nf(n) + (g.unit ? ' ' + g.unit : '');   // espace insécable
@@ -265,6 +265,7 @@ function stats() {
 }
 let boardReq = 0;
 async function board() {
+  $('week').hidden = true;
   records = vue === 'records'; const enSaison = vue === 'saison' && ranks.open;
   for (const [b, v] of [['modeDay', 'jour'], ['modeSeason', 'saison'], ['modeAll', 'records']]) $(b).setAttribute('aria-pressed', vue === v);
   $('dayPrev').style.visibility = enSaison ? 'hidden' : ''; $('dayNext').hidden = enSaison; $('aide').hidden = !enSaison; if (enSaison) return season();
@@ -288,6 +289,12 @@ async function board() {
 }
 // Les gagnants d'hier, puis les trois premiers au total, et toi.
 function victories(list) {
+  const weekly = list.filter(v => v.week).sort((a, b) => b.week - a.week);
+  $('week').hidden = false;
+  $('week').replaceChildren(el('b', { textContent: 'Victoires depuis lundi' }),
+    ...weekly.map(v => el('p', {}, el('span', { textContent: v.name + (v.me ? ' (toi)' : '') }), el('b', { textContent: v.week }))),
+    el('small', { textContent: weekly.length ? 'Seules les journées terminées comptent.' : 'Aucune victoire cette semaine.' }));
+  const w = list.find(v => v.last === numDay(dayNum(day) - 1));
   const hier = list.filter(v => v.last === numDay(dayNum(day) - 1)), w = hier[0];
   const titre = hier.length > 1 ? `Hier, 1ers ex æquo · ${hier.map(v => v.me ? 'toi' : v.name).join(' et ')}` : w?.me ? 'Tu as gagné hier' : `${w?.name} a gagné hier`;
   $('wins').hidden = !list.length;
@@ -366,6 +373,7 @@ function welcome() {
 /* ---------- Quoi de neuf : montré une fois à chaque joueur après une mise à jour ---------- */
 // Une ligne par nouveauté, la plus récente en haut : [VERSION qui l'apporte, titre, explication]. Qui a sauté des versions voit tout ce qu'il a manqué.
 const NEWS = [
+  [33, 'Le classement de la semaine', 'Ouvre le classement du jour pour voir les victoires depuis lundi. Le vote peut se terminer dès que tout le monde a voté.'],
   [32, 'À toi de voter', 'Retrouve les idées qui attendent ton vote sur l’accueil. Après une partie, « Plus tard » te permet de passer à la suivante au prochain essai.'],
   [31, '400 badges à gagner', 'Touche la médaille pour découvrir 13 badges par jeu et 10 badges communs. Les défis de précision comptent dès cette mise à jour.'],
   [28, 'Boîte à idées', 'Après 3 jours, une seule voix suffit pour trancher. Seules les idées sans vote restent ouvertes.'],
@@ -494,7 +502,7 @@ async function ideas(g, back = close, draft = '') {
       if (focus) list.querySelector(focus)?.focus({ preventScroll: true });
     } catch (x) { if (!list.querySelector('[data-id]')) list.replaceChildren(); err.textContent = x.status ? x.message : 'Hors ligne. Les idées reviendront avec le réseau.'; }
   };
-  const rules = el('p', { hidden: true, className: 'note' }, 'Les autres ont 3 jours pour voter. Sans vote, le délai se prolonge jusqu’à la première voix. Pour être acceptée, une idée doit avoir plus de pour que de contre.');
+  const rules = el('p', { hidden: true, className: 'note' }, 'Le vote se termine après 3 jours, ou plus tôt si tout le monde a voté et qu’il y a au moins deux voix. Sans vote, le délai se prolonge jusqu’à la première voix. Pour être acceptée, une idée doit avoir plus de pour que de contre.');
   const help = el('button', { ariaLabel: 'Règles du vote', ariaExpanded: 'false', onclick: () => {
     rules.hidden = !rules.hidden; help.ariaExpanded = String(!rules.hidden);
   } }, '?');
