@@ -52,6 +52,8 @@ h1{margin:0;font-size:clamp(28px,min(11.4vw,6.6dvh),54px);line-height:1;text-wra
 #rows .me .nm::after{content:"toi";margin-left:8px;padding:2px 8px;border-radius:9px;background:var(--ink);color:var(--bg);font-size:12px}
 #rows .bs{font-weight:800;font-size:20px;font-variant-numeric:tabular-nums}
 #rows .dt{grid-column:2/4;font-size:13.5px;color:var(--dim);font-variant-numeric:tabular-nums}
+#week{margin-bottom:16px;padding:12px 16px;border-radius:16px;background:var(--veil)}
+#week p{display:flex;justify-content:space-between;gap:8px;margin:6px 0 0;overflow-wrap:anywhere}
 #boardMsg{margin:10px 4px 16px;text-align:center;color:var(--dim);font-size:15px;text-wrap:balance}
 #boardMsg:empty{margin:0 0 14px}
 

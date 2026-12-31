@@ -83,11 +83,16 @@ test('notifications : priorité haute, abonnement mort supprimé', async () => {
 
 test('idées : verdict à la fin du vote, sans la voix de l’auteur', () => {
   const db = new DatabaseSync(':memory:'), dir = new URL('../worker/migrations/', import.meta.url); for (const f of readdirSync(dir).sort()) db.exec(readFileSync(new URL(f, dir), 'utf8'));
+  for (const id of ['moi', 'p0', 'p1', 'p2', 'p3', 'p4', 'p5']) db.prepare('INSERT INTO players (id,name) VALUES (?,?)').run(id,id);
   const verdict = (pour, contre, { fini = true, auteur = false, done = 0 } = {}) => {
     const { id } = db.prepare('INSERT INTO ideas (player, text, done, ends) VALUES (?, ?, ?, unixepoch() + ?) RETURNING id').get('moi', 'x', done, fini ? 0 : 60), v = db.prepare('INSERT INTO votes VALUES (?, ?, ?)');
     for (let i = 0; i < pour + contre; i++) v.run(id, 'p' + i, +(i < pour)); if (auteur) v.run(id, 'moi', 1);
     return db.prepare('SELECT statut FROM idees WHERE id = ?').get(id).statut;
   };
+  assert.equal(verdict(6, 0, { fini: false }), 'acceptee');
+  assert.equal(verdict(3, 3, { fini: false }), 'refusee');
+  db.exec("INSERT INTO players (id,name) VALUES ('nouveau','Nouveau')");
+  assert.equal(db.prepare('SELECT statut FROM idees WHERE id = 1').get().statut, 'acceptee');
   assert.equal(verdict(5, 0, { fini: false }), 'vote'); assert.equal(verdict(2, 1), 'acceptee'); assert.equal(verdict(2, 2), 'refusee');
   assert.equal(verdict(1, 1), 'refusee'); assert.equal(verdict(0, 2), 'refusee');
   for (const v of [verdict(1, 0), verdict(0, 1), verdict(0, 0), verdict(1, 0, { auteur: true })]) assert.equal(v, 'vote');   // moins de 2 votes : ça reste ouvert
@@ -142,12 +147,19 @@ test('API', { skip: !API }, async t => {
   const br = (await call(a, 'GET', '/board/records/essaim')).rows; assert.ok(ours(br).length >= 2); assert.ok(br.every((r, i) => !i || br[i - 1].best >= r.best));
   // Victoires : seulement les journées finies avant celle demandée
   const wins = async d => (await call(a, 'GET', `/board/${d}`)).wins; assert.deepEqual(await wins(20261221), []); assert.ok((await wins(day)).every(w => w.n > 0 && w.last < day && w.name));
+  const tomorrow = dayNum(day) + 1, monday = tomorrow - (tomorrow + 3) % 7;
+  const next = await wins(numDay(tomorrow)), start = await wins(numDay(monday));
+  assert.equal(next.reduce((n, w) => n + w.week, 0),
+    next.reduce((n, w) => n + w.n, 0) - start.reduce((n, w) => n + w.n, 0));
+  assert.ok(start.every(w => w.week === 0));
   // Avis : sans compte, avec validation
   const n = tok();
   assert.equal((await call(n, 'POST', '/feedback', { kind: 'jeu', game: 'essaim', rating: 3, text: '' })).status, 200);
   assert.equal((await call(n, 'POST', '/feedback', { kind: 'idee', text: 'Un jeu de pêche' })).status, 200);
   for (const bad of [{ kind: 'zut', text: 'a' }, { kind: 'bug', text: ' ' }, { kind: 'jeu', text: '' }, { kind: 'jeu', rating: 9, text: 'a' }, { kind: 'idee', text: 'x'.repeat(1001) }])
     assert.equal((await call(n, 'POST', '/feedback', bad)).status, 400, JSON.stringify(bad).slice(0, 60));
+  // Un joueur qui ne vote pas garde le scrutin ouvert pour tester les modifications.
+  await call(tok(), 'PUT', '/me', { name: 'Autre ' + u });
   // Idées : proposer, voter (pas pour soi, un seul vote modifiable), commenter
   assert.equal((await call(n, 'GET', '/ideas')).status, 401);
   const { id } = await call(a, 'POST', '/ideas', { text: ' Un jeu\nde pêche ' }), idea = async t => (await call(t, 'GET', '/ideas')).ideas.find(i => i.id === id), todo = async t => (await call(t, 'GET', `/board/${day}`)).votes;

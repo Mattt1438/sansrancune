@@ -6,7 +6,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const S = load(); Snd.muted = S.muted;
 const persist = () => save(S);
-const VERSION = '10';
+const VERSION = '11';
 const TAB = Math.random();               // distingue les onglets ouverts en même temps
 let day = today(), game = GAMES[gameOf(day)], boardDay = day, records = false;
 const val = (n, g = game) => nf(n) + (g.unit ? ' ' + g.unit : '');   // espace insécable
@@ -121,6 +121,7 @@ async function board() {
   $('modeDay').setAttribute('aria-pressed', !records); $('modeAll').setAttribute('aria-pressed', records);
   $('dayNext').disabled = n === 0; $('dayPrev').disabled = boardDay <= SEASONS[0].from;
   const show = (rows, msg) => { $('rows').replaceChildren(...rows.map(rowOf)); $('boardMsg').textContent = msg; };
+  $('week').hidden = true;
   if (now) $('teaser').textContent = 'Les scores du jour';
   show(me ? [me] : [], me || !S.name ? '' : 'Chargement…');
   if (!S.name) return;
@@ -134,6 +135,11 @@ async function board() {
 }
 // Le gagnant d'hier, puis les trois premiers au total, et toi.
 function victories(list) {
+  const weekly = list.filter(v => v.week).sort((a, b) => b.week - a.week);
+  $('week').hidden = false;
+  $('week').replaceChildren(el('b', { textContent: 'Victoires depuis lundi' }),
+    ...weekly.map(v => el('p', {}, el('span', { textContent: v.name + (v.me ? ' (toi)' : '') }), el('b', { textContent: v.week }))),
+    el('small', { textContent: weekly.length ? 'Seules les journées terminées comptent.' : 'Aucune victoire cette semaine.' }));
   const w = list.find(v => v.last === numDay(dayNum(day) - 1));
   $('wins').hidden = !list.length;
   $('wins').replaceChildren(...w ? [el('b', { textContent: w.me ? 'Tu as gagné hier' : `${w.name} a gagné hier` })] : [], el('span', { textContent: 'Victoires : ' + list.filter((v, i) => i < 3 || v.me).map(v => `${v.me ? 'toi' : v.name} ${v.n}`).join(', ') }));
@@ -196,6 +202,7 @@ function welcome() {
 /* ---------- Quoi de neuf : montré une fois à chaque joueur après une mise à jour ---------- */
 // Une ligne par nouveauté, la plus récente en haut : [VERSION qui l'apporte, titre, explication]. Qui a sauté des versions voit tout ce qu'il a manqué.
 const NEWS = [
+  [11, 'Le classement de la semaine', 'Ouvre le classement du jour pour voir les victoires depuis lundi. Dans la boîte à idées, le vote se termine dès que tout le monde a voté, avec au moins deux voix.'],
   [10, 'Les victoires', 'Le meilleur score de la journée donne une victoire. L’accueil montre qui a gagné hier et le total de chacun. Touche la ligne pour voir le classement d’hier.'],
   [9, 'Ta place en fin de partie', 'Après chaque partie, tu vois ton rang et ce qu’il te manque pour passer devant. S’il y a une idée à voter, elle est là aussi.'],
   [8, 'La boîte à idées', 'Propose un jeu ou un changement. Les autres ont 3 jours pour voter et commenter. Touche la bulle en haut de l’accueil.'],
@@ -256,8 +263,8 @@ async function ideas(g, back = close, draft = '') {
   };
   const ok = btn('Proposer au vote'), f = el('form', { className: 'stack', onsubmit: async e => {
     e.preventDefault(); const text = area.value.trim(); if (!text) { err.textContent = 'Écris ton idée.'; return area.focus(); }
-    if (await send(ok, 'POST', '/ideas', { text })) { area.value = ''; toast('C’est parti. Les autres ont 3 jours pour voter.'); refresh(); }
-  } }, kinds('idee', k => k !== 'idee' && feedback(g, k, back, area.value)), area, el('p', { className: 'note', textContent: 'Les autres ont 3 jours pour voter, plus s’il manque des votes. Il faut au moins 2 pour, et plus de pour que de contre.' }), ok, err);
+    if (await send(ok, 'POST', '/ideas', { text })) { area.value = ''; toast('C’est parti, le vote est ouvert.'); refresh(); }
+  } }, kinds('idee', k => k !== 'idee' && feedback(g, k, back, area.value)), area, el('p', { className: 'note', textContent: 'Le vote se termine dès que tout le monde a voté ou après 3 jours. Il reste ouvert tant qu’il y a moins de 2 votes. Il faut au moins 2 pour, et plus de pour que de contre.' }), ok, err);
   sheet(el('h2', { textContent: 'La boîte à idées' }), f, list, btn('Fermer', back, 'link')); await refresh();
 }
 
