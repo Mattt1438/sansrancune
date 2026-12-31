@@ -24,13 +24,16 @@
 <main id="home">
   <header>
     <span class="mark">sans rancune</span>
+    <button class="round" id="medals" aria-label="Mes badges"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M8 10 3 2h6l3 5 3-5h6l-5 8"/><circle cx="12" cy="15" r="7"/><path fill="currentColor" stroke="none" d="m12 10 1.4 3 3.3.5-2.4 2.3.6 3.3-2.9-1.6-2.9 1.6.6-3.3-2.4-2.3 3.3-.5Z"/></svg></button>
     <button class="round" id="fbBtn" aria-label="Donner un avis"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M5 3h12a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-6l-5 4v-4H5a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3z" fill="currentColor"/></svg></button>
     <button class="round" id="sound" aria-label="Son"></button>
   </header>
+  <button id="pendingVotes" hidden></button>
   <button id="wins" hidden></button>
   <section class="hero">
     <canvas id="planet" width="720" height="720" aria-hidden="true"></canvas>
     <p id="date"></p>
+    <p id="season"><span></span><progress aria-hidden="true"></progress></p>
     <h1 id="title"></h1>
   </section>
   <p id="rule"></p>
@@ -47,6 +50,7 @@
   <canvas id="cv"></canvas>
   <div id="hud">
     <button class="round" id="pause" aria-label="Pause"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><rect x="3" y="2" width="4.6" height="14" rx="1.6" fill="currentColor"/><rect x="10.4" y="2" width="4.6" height="14" rx="1.6" fill="currentColor"/></svg></button>
+    <button class="round" id="guide" aria-label="Règles et astuces">?</button>
     <output id="score">0</output>
     <span id="side"></span>
   </div>
@@ -58,13 +62,16 @@
     <button class="round flat" id="dayPrev" aria-label="Jour précédent">‹</button>
     <h2 id="boardT">Aujourd’hui</h2>
     <button class="round flat" id="dayNext" aria-label="Jour suivant">›</button>
+    <button class="round" id="aide" aria-label="Comment on compte" hidden>?</button>
   </div>
-  <div class="seg"><button id="modeDay">Score du jour</button><button id="modeAll">Records</button></div>
+  <div class="seg"><button id="modeDay">Jour</button><button id="modeSeason">Saison</button><button id="modeAll">Records</button></div>
   <ol id="rows"></ol>
   <p id="boardMsg"></p>
   <section id="week" hidden></section>
+  <button id="race" hidden></button>
   <button class="btn soft" id="notif" hidden></button>
-  <div class="pair"><button class="btn soft" id="invite">Inviter un ami</button><button class="btn soft" id="rename">Changer de nom</button></div>
+  <button class="btn soft" id="invite">Inviter un ami</button>
+  <div class="pair"><button class="btn soft" id="moue">Ma grimace</button><button class="btn soft" id="rename">Changer de nom</button></div>
   <button class="btn link" id="ranksClose">Fermer</button>
 </dialog>
 <dialog id="dlg"></dialog>

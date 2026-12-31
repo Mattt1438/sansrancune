@@ -120,7 +120,7 @@ export function create(env) {
   const serie = n => { const d = g.serie / 10 | 0; g.serie += n; if ((g.serie / 10 | 0) > d) { g.dix = (d + 1) * 10; g.pts += 50; } g.chaud += n; g.top = Math.max(g.top, g.serie); };
   // Multiplicateur : ×1, ×1,5, ×2 après 2 puis 8 parfaits. Chaque palier se voit sur Pépin et s'entend.
   function palier() {
-    const m = g.mult; g.mult = g.serie >= 8 ? 2 : g.serie >= 2 ? 1.5 : 1; g.feu = comete(); env.side(fois(g.mult)); if (g.mult <= m) return false;
+    const m = g.mult; g.mult = g.serie >= 8 ? 2 : g.serie >= 2 ? 1.5 : 1; g.feu = comete(); if (g.feu) env.feat?.(); env.side(fois(g.mult)); if (g.mult <= m) return false;
     g.pal = 0; const k = g.mult * 2; snd.note(k + 6, { at: 0.12, v: 0.15 }); snd.note(k + 8, { at: 0.2, v: 0.15, d: 0.4 }); w.ring(g.x, g.y, TON(), 14, 66, 0.4, 8); return true;
   }
   const TON = () => ['#ffffff', '#6be8ff', '#ffe14d'][g.mult * 2 - 2];

@@ -252,7 +252,7 @@ export function create(env) {
   }
   function fin() {
     const t = g.left0 - g.left, P = g.par, B = base(g.lv) * 2 * PLAN[g.lv].col, eff = clamp(1 - (g.pours - P) / (P * 0.6), 0, 1), vite = clamp(1.15 - t / (P * 2), 0, 1), q = g.bien / Math.max(1, PLAN[g.lv].col - 1);
-    g.bonus = Math.round(B * q * q * (6 * eff * q + vite * frais())); g.parfait = g.pours <= P && g.bien === PLAN[g.lv].col - 1; g.score += g.bonus; g.faits++; if (g.parfait) g.parfaits++; g.ph = 'fin'; g.pt = 0;
+    g.bonus = Math.round(B * q * q * (6 * eff * q + vite * frais())); g.parfait = g.pours <= P && g.bien === PLAN[g.lv].col - 1; g.score += g.bonus; g.faits++; if (g.parfait) { g.parfaits++; env.feat?.(); } g.ph = 'fin'; g.pt = 0;
   }
   const repose = () => { g.sel = -1; snd.tone(500, 0.05, { type: 'triangle', v: 0.06, to: 380 }); }, refus = i => { g.V[i].no = 1; snd.tone(200, 0.12, { type: 'square', v: 0.05 }); };
   function pick(i, doigt) {

@@ -190,7 +190,7 @@ export function create(env) {
         g.gain = { x: clamp(e.x, 60, 340), y: e.y - R * 0.4, n: pts + (suite ? g.gain.n : 0), ch: e.ch, rendu: e.rendu, t: 0 };
         snd.pop(Math.min(24, g.combo + e.ch * 2)); snd.note(Math.min(16, g.combo + e.ch * 2), { v: 0.11, d: 0.26 }); if (e.k > 4) snd.tone(210 - e.k * 14, 0.24, { v: 0.1 + e.k * 0.016, to: 60 }); env.vib(6 + e.k * 3);
         if (e.k > 5) fx.shake(e.k - 3); if (e.k > 6) fx.freeze(0.02 + (e.k - 6) * 0.015);
-        if (e.k === 10) { say('UN SOLEIL !', 'Dix sur dix', 38, 2.2, OR); fx.freeze(0.1); fx.shake(16); g.flash = 1; snd.win(); snd.noise(0.9, { v: 0.2, f: 700, to: 90 }); for (let i = 0; i < 4; i++) fx.ring(e.x, e.y, [WH, OR, '#ff9a2e', pal.accent][i], 60, 200 + i * 70, 0.6 + i * 0.15, 16); g.max = 10; }
+        if (e.k === 10) { env.feat?.(); say('UN SOLEIL !', 'Dix sur dix', 38, 2.2, OR); fx.freeze(0.1); fx.shake(16); g.flash = 1; snd.win(); snd.noise(0.9, { v: 0.2, f: 700, to: 90 }); for (let i = 0; i < 4; i++) fx.ring(e.x, e.y, [WH, OR, '#ff9a2e', pal.accent][i], 60, 200 + i * 70, 0.6 + i * 0.15, 16); g.max = 10; }
         else if (e.k > g.max) { g.max = e.k; if (actif()) { snd.good(); if (e.k === 9) { fx.text(clamp(e.x, 110, 290), e.y + 84, 'Colonel !', WH, 28, 1.3); fx.shake(10); g.flash = 0.5; for (let i = 0; i < 3; i++) fx.ring(e.x, e.y, [WH, OR, pal.accent][i], 50, 150 + i * 50, 0.45 + i * 0.12, 12); } } }
       } else if (e.t === 'balai') { add(VAL[e.b.k] * 2); eclat(e.b, 6); }
       else if (e.t === 'envol') { g.envol = { x: e.b.x, y: e.b.y, t: 0 }; snd.tone(300, 0.8, { type: 'triangle', v: 0.12, to: 1500 }); fx.ring(e.b.x, e.b.y, OR, 60, 170, 0.5, 14); }

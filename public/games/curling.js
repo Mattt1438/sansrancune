@@ -159,6 +159,7 @@ export function create(env) {
       if (!m.out && m.z < LZ) { m.out = true; m.pouf = 1; eclat(m.x, m.z, ['#ffffff', '#cfe8ff'], 16, { sp: 150, r: 7, g: 60 }); snd.tone(300, 0.3, { v: 0.1, to: 120 }); }
       say(mot, '#ffffff', 26); if (!g.auto) oct('content', 1.8);
     } else {
+      if (d < 7) env.feat?.();
       const top = d < 12, n = d < 7 ? 8 : top ? 5 : 2; say(d < 7 ? 'En plein centre !' : top ? 'Superbe !' : d < 45 ? 'Pas mal' : d < 72 ? 'Dans la maison' : 'Sur le bord', top ? '#ffe14d' : '#ffffff', d < 7 ? 32 : 26);
       for (let i = 0; i < n; i += 2) snd.note(3 + i, { at: i * 0.05 }); foule = top ? 1 : 0.4; oct(top ? 'effort' : 'grogne', 1.6); vib(top ? 40 : 15); proj(m.x, m.z); fx.ring(q.X, q.Y, top ? '#ffe14d' : '#ffffff', 16, top ? 110 : 60, 0.5, 10); if (d < 7) { fx.shake(5); eclat(m.x, m.z, ['#ffe14d', '#ff5a4d', '#ffffff', '#3ad6a0'], 40, { sp: 340, up: 160, life: 1 }); }
       if (m.oeuf) { oeufX = { x: m.x, z: m.z, t: 0, ne: true }; m.eclos = true; snd.tone(900, 0.12, { v: 0.1, to: 1500, at: 0.3 }); snd.tone(1100, 0.12, { v: 0.1, to: 1700, at: 0.45 }); }

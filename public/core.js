@@ -31,7 +31,7 @@ export const dark = (h, t) => mix(h, '#140a2e', t);   // les ombres tirent vers 
 /* ---------- Son (synthétisé, aucun fichier) ---------- */
 const PENTA = [0, 2, 4, 7, 9];
 export const Snd = {
-  ac: null, out: null, nb: null, muted: false, last: {},
+  ac: null, out: null, nb: null, muted: false, last: {}, dort: false, fin: 0,   // fin : quand le dernier son se termine
   ensure() {
     try {
       if (!this.ac) {
@@ -39,17 +39,20 @@ export const Snd = {
         this.ac = new AC(); this.out = this.ac.createGain(); this.out.gain.value = 0.6;
         const comp = this.ac.createDynamicsCompressor(); this.out.connect(comp); comp.connect(this.ac.destination);
       }
-      if (!this.muted && this.ac.state !== 'running') this.ac.resume().catch(() => {});  // iOS : « interrupted » après un appel
+      this.fin = Math.max(this.fin, this.ac.currentTime);
+      if (!this.muted && (this.dort || this.ac.state !== 'running')) { this.dort = false; this.ac.resume().catch(() => {}); }  // iOS : « interrupted » après un appel
     } catch (e) { this.ac = null; }
   },
-  sleep() { if (this.ac && this.ac.state === 'running') this.ac.suspend(); },
+  // `dort` et non `state` : l'état change en différé, et un réveil juste après la mise en veille serait perdu.
+  sleep() { if (this.ac && !this.dort) { this.dort = true; this.ac.suspend().catch(() => {}); } },
+  rest() { if (this.ac && !this.dort && this.ac.currentTime > this.fin + 3) this.sleep(); },   // hors partie : le moteur audio use la batterie même en silence
   ok(k, ms) { const n = performance.now(); if (n - (this.last[k] || -1e9) < ms) return false; this.last[k] = n; return true; },
   tone(f, d, { type = 'sine', v = 0.12, to = 0, at = 0 } = {}) {
     if (!this.ac || this.muted) return;
     const t = this.ac.currentTime + at, o = this.ac.createOscillator(), g = this.ac.createGain();
     o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + d);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-    o.connect(g); g.connect(this.out); o.start(t); o.stop(t + d + 0.03);
+    o.connect(g); g.connect(this.out); o.start(t); o.stop(t + d + 0.03); this.fin = Math.max(this.fin, t + d);
   },
   noise(d, { v = 0.08, f = 1200, to = 0, q = 0.9, at = 0 } = {}) {
     if (!this.ac || this.muted) return;
@@ -58,7 +61,7 @@ export const Snd = {
     const t = ac.currentTime + at, s = ac.createBufferSource(), bp = ac.createBiquadFilter(), g = ac.createGain();
     s.buffer = this.nb; s.loop = true; bp.type = 'bandpass'; bp.Q.value = q; bp.frequency.setValueAtTime(f, t); if (to) bp.frequency.exponentialRampToValueAtTime(to, t + d);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-    s.connect(bp); bp.connect(g); g.connect(this.out); s.start(t); s.stop(t + d + 0.03);
+    s.connect(bp); bp.connect(g); g.connect(this.out); s.start(t); s.stop(t + d + 0.03); this.fin = Math.max(this.fin, t + d);
   },
   // Note `n` d'une gamme pentatonique : les enchaînements montent et sonnent toujours juste.
   note(n, o = {}) { n = Math.max(0, n | 0); this.tone(262 * 2 ** ((PENTA[n % 5] + 12 * Math.floor(n / 5)) / 12), o.d || 0.22, { type: 'triangle', v: 0.13, ...o }); },

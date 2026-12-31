@@ -1,4 +1,5 @@
 // Notifications Web Push sans dépendance : contenu chiffré (RFC 8291) et expéditeur signé (RFC 8292).
+import { GRIMACES } from '../public/grimaces.js';
 const C = crypto.subtle, te = new TextEncoder(), P256 = { name: 'ECDH', namedCurve: 'P-256' };
 export const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 export const raw = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
@@ -43,10 +44,11 @@ export function local(tz, at = new Date()) {
   return { day: +(p.year + p.month + p.day), hour: +p.hour };
 }
 // `me` vient de passer de `old` à `best` : prévenir ceux qu'il double, si c'est encore ce jour-là chez eux.
-export async function beaten(env, me, name, { day, game, old, best }) {
-  const { results } = await env.DB.prepare(`SELECT u.endpoint, u.p256dh, u.auth, u.tz, s.best FROM scores s JOIN subs u ON u.player = s.player
+// `proie` : le meneur détrôné. Ce qu'il reçoit n'est pas encore choisi, donc la notification garde la surprise.
+export async function beaten(env, me, { name, grimace }, { day, game, old, best, proie }) {
+  const { results } = await env.DB.prepare(`SELECT u.endpoint, u.p256dh, u.auth, u.tz, s.best, s.player FROM scores s JOIN subs u ON u.player = s.player
     WHERE s.day = ? AND s.game = ? AND s.player <> ? AND s.best >= ? AND s.best < ? ORDER BY s.best DESC LIMIT 40`).bind(day, game, me, old, best).all();
-  await send(env, results.filter(r => local(r.tz).day === day).map(r => ({ ...r, msg: { title: `${name} t’a dépassé`, body: `${nf(best)} contre ${nf(r.best)} pour toi. Sans rancune ?`, tag: 'score' } })));
+  await send(env, results.filter(r => local(r.tz).day === day).map(r => ({ ...r, msg: r.player === proie ? { title: `${name} te détrône 👑`, body: `Viens voir ce qui t’attend… ${nf(best)} contre ${nf(r.best)} pour toi.`, tag: 'score' } : { title: `${name} t’a dépassé ${GRIMACES[grimace]?.[1] || ''}`.trim(), body: `${nf(best)} contre ${nf(r.best)} pour toi. Sans rancune ?`, tag: 'score' } })));
 }
 // Chaque heure : ceux chez qui il est 18 h passées et qui n'ont pas joué. Une seule fois par jour.
 // ponytail: 40 envois par passage (limite de l'offre gratuite : 50 appels), trois passages par soir ; file d'attente au-delà de 120 abonnés par fuseau.
@@ -56,8 +58,8 @@ export async function remind(env, at = new Date()) {
   if (!due.length) return 0;
   const rows = (await env.DB.prepare('SELECT s.day, s.player, s.best, p.name FROM scores s JOIN players p ON p.id = s.player WHERE s.day >= ? ORDER BY s.best DESC').bind(Math.min(...due.map(s => s.day))).all()).results;
   const list = due.filter(s => !rows.some(r => r.player === s.player && r.day === s.day)).slice(0, 40).map(s => {
-    const top = rows.find(r => r.day === s.day);
-    return { ...s, msg: { title: 'Le jeu du jour t’attend', body: top ? `${top.name} mène avec ${nf(top.best)}. Tu laisses passer ça ?` : 'Personne n’a encore joué. À toi l’honneur.', tag: 'jour' } };
+    const [top, second] = rows.filter(r => r.day === s.day);
+    return { ...s, msg: { title: 'Le jeu du jour t’attend', body: top && second?.best === top.best ? `Égalité en tête à ${nf(top.best)}. À toi de jouer !` : top ? `${top.name} mène avec ${nf(top.best)}. Tu laisses passer ça ?` : 'Personne n’a encore joué. À toi l’honneur.', tag: 'jour' } };
   });
   if (!list.length) return 0;
   await env.DB.batch(list.map(s => env.DB.prepare('UPDATE subs SET reminded = ? WHERE endpoint = ?').bind(s.day, s.endpoint)));

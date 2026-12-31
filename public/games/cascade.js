@@ -137,7 +137,7 @@ export function create(env) {
   function livrer(b, x, i) {
     b.n++; b.sq = 1; g.pts++; if (snd.ok('bille', 42)) snd.pop(Math.min(1.25, b.n / b.cap) * 20);
     if (b.k === 5) for (const q of PALIERS) if (b.n === Math.ceil(b.cap * q)) { g.pts += 100; g.paliers++; if (q < 1) { fx.text(200, 566, '+100', CREME, 24, 0.9); fx.ring(200, BAS + 20, CREME, 40, 100, 0.4, 6); snd.note(8 + g.paliers * 2, { d: 0.3 }); } }
-    if (b.n === b.cap) { const q = b.k < 5 ? b.cap >> 2 : 100; g.plein++; if (b.k < 5) g.pts += q; b.fete = 1; dire(`Plein ! +${q}`, 1.2); fx.burst(200, BAS, [CREME, MENTHE, JAUNE], 26, { sp: 340, up: 160, r: 5 }); fx.ring(200, BAS + 20, MENTHE, 40, 130, 0.5, 9); fx.shake(5); env.vib(25); snd.win(); }
+    if (b.n === b.cap) { const q = b.k < 5 ? b.cap >> 2 : 100; g.plein++; env.feat?.(); if (b.k < 5) g.pts += q; b.fete = 1; dire(`Plein ! +${q}`, 1.2); fx.burst(200, BAS, [CREME, MENTHE, JAUNE], 26, { sp: 340, up: 160, r: 5 }); fx.ring(200, BAS + 20, MENTHE, 40, 130, 0.5, 9); fx.shake(5); env.vib(25); snd.win(); }
     else if (b.n > b.cap && b.n % 4 === 0) fx.burst(x + jit(20), BAS - 6, TONS[C[i]], 1, { sp: 130, up: 170, r: 5, life: 0.8 });
   }
   // Ce que montre une porte à compteur : ce qu'il lui reste, moins les billes déjà lâchées au-dessus d'elle. À zéro, il est temps de refermer.

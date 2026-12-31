@@ -206,7 +206,7 @@ export function create(env) {
     if (gain && gain.t - gain.last < 0.25 && gain.t < 1.6) { gain.n += pts; gain.last = gain.t; } else gain = { n: pts, t: 0, last: 0 };
     if (o.c >= g.tier - 1) fx.burst(X, sy(g.y + o.oy), [light(o.col, 0.2), '#ffe9b0'], 3 + o.c * 2, { sp: 60 + o.c * 28, r: 2 + o.c * 0.5, g: 260, up: 60, life: 0.45 });
     if (o.c > 3) { snd.thud(0.16 + o.c * 0.03); fx.shake(o.c * 1.3); }
-    if (o === rocket) { fx.freeze(0.1); fx.shake(20); say('Fusée au menu !', '#ffe27a', true); snd.win(); snd.noise(1.1, { v: 0.2, f: 900, to: 90 }); for (let i = 0; i < 3; i++) fx.ring(sx(g.x), sy(g.y), [WH, CO, JA][i], 40, 240 + i * 90, 0.6 + i * 0.16, 14); fx.burst(sx(g.x), sy(g.y), [WH, CO, JA, BL], 60, { sp: 420, r: 7, up: 160, life: 1.1 }); }
+    if (o === rocket) { env.feat?.(); fx.freeze(0.1); fx.shake(20); say('Fusée au menu !', '#ffe27a', true); snd.win(); snd.noise(1.1, { v: 0.2, f: 900, to: 90 }); for (let i = 0; i < 3; i++) fx.ring(sx(g.x), sy(g.y), [WH, CO, JA][i], 40, 240 + i * 90, 0.6 + i * 0.16, 14); fx.burst(sx(g.x), sy(g.y), [WH, CO, JA, BL], 60, { sp: 420, r: 7, up: 160, life: 1.1 }); }
     if (g.tier < 7 && (g.mass += MASS[o.c]) >= NEED[g.tier]) grow();
   }
   function grow() {
