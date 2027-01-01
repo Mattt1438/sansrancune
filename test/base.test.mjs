@@ -276,12 +276,19 @@ test('couronne : le plus de points de la saison d’avant, lancement compris, sa
   const vu = async d => { const { crown, race } = await get(`board/${d}`); return [crown, race].map(l => l.map(w => w.name + w.n + (w.me ? '*' : '')).join(' ')); };
   assert.deepEqual(await vu(20261222), ['', 'Bob5 Ana3* Cam2']); assert.deepEqual(await vu(20261226), ['', 'Ana8* Bob8 Cam4']); assert.deepEqual(await vu(20270119), ['', 'Cam14 Ana14* Bob13']);
   assert.deepEqual(await vu(20270120), ['Ana24*', '']); assert.deepEqual(await vu(20270122), ['Ana24*', 'Bob10 Ana6* Cam6']); assert.deepEqual(await vu(20270219), ['Bob13', '']);   // la finale du 19 janvier compte double
-  await t.test('sobriquets : une victoire compte à la fin de la journée, et tout repart à zéro à la saison suivante', async () => {
-    const titres = async d => Object.fromEntries((await get(`saison/${d}`)).rows.map(p => [p.name, p.sobriquet]));
-    assert.deepEqual(await titres(20261221), { Bob: null, Ana: null, Cam: null });
-    assert.deepEqual(await titres(20261222), { Bob: 'Vole la vedette', Ana: null, Cam: null });
-    assert.equal((await titres(20270119)).Ana, 'Vole la vedette');
-    assert.deepEqual(await titres(20270122), { Bob: 'Vole la vedette', Ana: null, Cam: null });
+  await t.test('sobriquets : chacun le sien selon ses journées finies de la saison, un titre à voler ne va qu’au premier', async () => {
+    const jours = [20270219, 20270220, 20270221, 20270222, 20270223, 20270224, 20270225], noms = ['Ana', 'Bob', 'Cam', 'Dan', 'Eve', 'Fay', 'Gus', 'Hal', 'Iva', 'Jo'];
+    const ids = [hash, 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'], titres = async d => Object.fromEntries((await get(`saison/${d}`)).rows.map(p => [p.name, p.sobriquet]));
+    ids.slice(3).forEach((id, i) => pl.run(id, noms[i + 3]));
+    const ajoute = db.prepare("INSERT INTO scores (day, player, game, first, best, tries, time) VALUES (?, ?, 'essaim', 1, ?, ?, ?)");
+    jours.forEach((d, k) => ids.forEach((id, i) => {
+      const nom = noms[i], premier = ['Ana', 'Ana', 'Ana', 'Dan', 'Iva', 'Ana', 'Ana'][k], dernier = k < 4 ? 'Eve' : 'Hal';
+      ajoute.run(d, id, nom === premier ? 90 : nom === 'Cam' ? 80 : nom === dernier ? 5 : 20 + i, nom === 'Bob' ? 12 : nom === 'Gus' || (nom === 'Iva' && k === 4) ? 1 : 2, nom === 'Jo' ? 900 : 9);
+    }));
+    for (const d of jours.slice(0, 3)) db.prepare("INSERT INTO tartes (day, victim, player) VALUES (?, 'f', 'b')").run(d);
+    assert.deepEqual(new Set(Object.values(await titres(jours[0]))), new Set([null]), 'premier jour de la saison');
+    assert.deepEqual(await titres(20270226), { Ana: 'Boss final', Bob: 'Try-harder', Cam: 'Médaille en chocolat', Dan: 'Coup de bol', Eve: 'Loser de tous les temps', Fay: 'Tête à tartes', Gus: 'Touriste', Hal: 'PNJ', Iva: 'Les doigts dans le nez', Jo: 'No-life' });
+    db.exec("DELETE FROM scores WHERE day >= 20270219; DELETE FROM tartes; DELETE FROM players WHERE id IN ('d','e','f','g','h','i','j')");
   });
   t.mock.method(Date, 'now', () => Date.UTC(2027, 0, 20));
   db.prepare('UPDATE scores SET best = 89 WHERE player = ? AND day = 20270119').run('b');
