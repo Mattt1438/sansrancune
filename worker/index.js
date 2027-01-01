@@ -25,6 +25,15 @@ const code = () => [...crypto.getRandomValues(new Uint8Array(6))].map(b => ALPHA
 
 const rangs = async (q, s) => (await q('SELECT r.*, p.name, p.grimace FROM rangs r JOIN players p ON p.id = r.player WHERE r.day BETWEEN ? AND ? ORDER BY r.day', s.from, s.to).all()).results;
 
+function sobriquet({ tries, wins, lasts, feat }) {
+  if (wins >= 5) return { name: 'Terreur du podium', goal: 'Gagner cinq journées' };
+  if (tries >= 100) return { name: 'Encore un essai', goal: 'Cumuler cent parties' };
+  if (lasts >= 3) return { name: 'Ferme la marche', goal: 'Finir trois journées à la dernière place en solo' };
+  if (feat) return { name: 'As dans sa manche', goal: 'Réussir un défi de jeu' };
+  if (wins) return { name: 'Vole la vedette', goal: 'Gagner une journée' };
+  return null;
+}
+
 async function route(req, env, path, ctx) {
   const token = /^Bearer ([0-9a-f]{48})$/.exec(req.headers.get('authorization') || '')?.[1];
   if (!(await env.LIMIT.limit({ key: req.headers.get('cf-connecting-ip') || 'local' })).success) throw new Refus(429, 'Doucement. Réessaie dans une minute.');
@@ -185,8 +194,15 @@ async function route(req, env, path, ctx) {
   // Classement de la saison en cours. `move` : places gagnées hier. `auj` : points de la journée en cours, provisoires.
   if ((m = /^GET \/saison\/(\d{8})$/.exec(key))) {
     if (!isDay(+m[1])) throw new Refus(400, 'Jour invalide.');
-    const day = +m[1], s = seasonOf(day), all = await rangs(q, s), hier = numDay(jour(day) - 1), list = bilan(all, s, hier), avant = new Map(bilan(all, s, numDay(jour(day) - 2)).filter(p => p.jours).map(p => [p.player, p.rang])), auj = new Map(all.filter(r => r.day === day).map(r => [r.player, auxPoints(s) ? ptsOf(r.rang, r.n, day === s.to) : +(r.rang === 1 && r.n > 1)]));
-    return { rows: list.slice(0, 100).map(p => ({ name: p.name, grimace: p.grimace, me: p.player === me, rang: p.rang, n: p.n, wins: p.wins, jours: p.jours, move: avant.has(p.player) ? avant.get(p.player) - p.rang : 0, auj: auj.get(p.player) ?? null })), mine: list.find(p => p.player === me)?.days ?? [] };
+    const day = +m[1], s = seasonOf(day), hier = numDay(jour(day) - 1);
+    const [all, honors] = await Promise.all([rangs(q, s), q(`SELECT r.player, sum(s.tries) AS tries, max(s.feat) AS feat,
+      sum(r.day < ?2 AND r.n > 1 AND r.rang = 1) AS wins,
+      sum(r.day < ?2 AND r.n > 1 AND r.rang = r.n) AS lasts
+      FROM rangs r JOIN scores s ON s.day = r.day AND s.player = r.player
+      WHERE r.day BETWEEN ?1 AND ?2 GROUP BY r.player`, OPENING, day).all()]);
+    const titles = new Map(honors.results.map(h => [h.player, sobriquet(h)]));
+    const list = bilan(all, s, hier), avant = new Map(bilan(all, s, numDay(jour(day) - 2)).filter(p => p.jours).map(p => [p.player, p.rang])), auj = new Map(all.filter(r => r.day === day).map(r => [r.player, auxPoints(s) ? ptsOf(r.rang, r.n, day === s.to) : +(r.rang === 1 && r.n > 1)]));
+    return { rows: list.slice(0, 100).map(p => ({ name: p.name, grimace: p.grimace, me: p.player === me, rang: p.rang, n: p.n, wins: p.wins, jours: p.jours, move: avant.has(p.player) ? avant.get(p.player) - p.rang : 0, auj: auj.get(p.player) ?? null, sobriquet: titles.get(p.player) ?? null })), mine: list.find(p => p.player === me)?.days ?? [] };
   }
   // Boîte à idées. La règle du vote est dans la vue `idees`. ponytail: 50 idées au plus, paginer au-delà.
   if (key === 'GET /ideas') {

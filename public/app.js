@@ -11,7 +11,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const S = load(); Snd.muted = S.muted;
 const persist = () => save(S);
-const VERSION = '36';
+const VERSION = '37';
 const TAB = Math.random();               // distingue les onglets ouverts en même temps
 let day = today(), game = GAMES[gameOf(day)], boardDay = day, vue = 'jour', records = false;   // vue : jour, saison ou records
 const val = (n, g = game) => nf(n) + (g.unit ? ' ' + g.unit : '');   // espace insécable
@@ -204,6 +204,7 @@ async function season() {
       if (r.move) bits.push(el('span', { className: r.move > 0 ? 'monte' : 'baisse', textContent: `${r.move > 0 ? '▲' : '▼'} ${Math.abs(r.move)}`, title: r.move > 0 ? 'Places gagnées hier' : 'Places perdues hier' }));
       if (r.n) bits.push(egal ? `à égalité avec ${egal.me ? 'toi' : egal.name}` : q ? `à ${unit(q.n - r.n, s)} ${q.me ? 'de toi' : (/^[aeiouyhàâéèêëîïôùûœ]/i.test(q.name) ? 'd’' : 'de ') + q.name}` : pts ? unit(r.wins, {}) : `${r.jours} journée${r.jours > 1 ? 's' : ''}`);
       if (r.auj) bits.push(`+${r.auj} aujourd’hui`); if (!bits.length) bits.push(`${r.jours || 1} journée${r.jours > 1 ? 's' : ''}`);
+      if (r.sobriquet) bits.unshift(el('strong', { className: 'sobriquet', title: r.sobriquet.goal }, r.sobriquet.name));
       return el('li', { className: r.me ? 'me' : '' }, el('span', { className: 'rk' }, !i && !egal && r.n && l.length > 1 ? scene(r.name, () => r.me ? moi() : r.grimace, { large: 1 }) : r.rang), el('span', { className: 'nm' }, ...named(r.name)), el('span', { className: 'bs', textContent: nf(r.n) }), el('span', { className: 'dt' }, ...bits.flatMap((b, k) => k ? [', ', b] : [b])));
     }));
     $('boardMsg').textContent = !d.rows.length ? 'La saison commence. À toi l’honneur.' : `En ${pts ? 'points' : 'victoires'}. Aujourd’hui est provisoire et s’ajoute demain.`;
@@ -385,6 +386,7 @@ function welcome() {
 /* ---------- Quoi de neuf : montré une fois à chaque joueur après une mise à jour ---------- */
 // Une ligne par nouveauté, la plus récente en haut : [VERSION qui l'apporte, titre, explication]. Qui a sauté des versions voit tout ce qu'il a manqué.
 const NEWS = [
+  [37, 'Bowling et sobriquets', 'Fais tomber les quilles dans S’entraîner. Tes exploits te valent un sobriquet au classement de la saison.'],
   [35, 'La saison sur l’accueil', 'Retrouve le trio de tête, tes points et ton écart avec la première place. Touche le podium pour voir toute la saison.'],
   [33, 'Vote accéléré', 'Le vote peut se terminer dès que tout le monde a voté.'],
   [32, 'À toi de voter', 'Retrouve les idées qui attendent ton vote sur l’accueil. Après une partie, « Plus tard » te permet de passer à la suivante au prochain essai.'],

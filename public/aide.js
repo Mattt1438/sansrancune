@@ -1,5 +1,9 @@
 // La consigne vient du catalogue. Ici, le calcul du score et une astuce par jeu.
 export const AIDE = {
+  bowling: [
+    'Cinq manches, deux lancers par manche. Chaque quille vaut 10 points. Un spare ajoute 65 points. Un strike ajoute de 230 à 350 points selon la vitesse et la précision.',
+    'Pars de la boule et glisse vers les quilles. Pour le meilleur strike, glisse loin et vise juste à côté de la première quille.',
+  ],
   lancer: [
     'Tu as trois lancers. Seule la meilleure distance compte, rebonds compris.',
     'Lâche Pépin quand il monte vers la droite. Tape à nouveau juste avant de toucher le sol pour rebondir plus loin.',
