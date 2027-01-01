@@ -123,7 +123,9 @@ Et pour le joueur : le premier geste montré par la main doit réussir ; une fau
 
 - **Une force sans excès possible est un geste décoratif.** Lancer à fond était toujours le meilleur choix. Une zone idéale, visible sur la jauge, rend le dosage utile : à fond, on perd plus d'un tiers.
 - **Un obstacle au rythme fixe se contourne en comptant.** Mesurer des robots qui attendent un délai fixe sans regarder. Tirer le rythme d'avance, avec la graine du jour.
-- **Prévenir avant le point de non-retour.** Compter le trajet de la boule et 0,25 s de réaction, sinon le joueur est puni pour ce qu'il ne pouvait pas voir.
+- **Un signal « libre ou bloqué » joue à la place du joueur.** La croix disait quand lancer, donc le jeu restait trop facile. Montrer l'intention de l'adversaire (sa prochaine étape au sol) et laisser juger.
+- **Un seul geste peut porter deux choix.** La boule suit le tracé du doigt, et un obstacle posé sur la ligne droite rend la courbe utile : ne jamais courber coûte la moitié du score.
+- **Regarder la silhouette, pas l'intention.** Un bras rose qui s'allonge depuis le bord se lit autrement qu'un bras. Montrer chaque animation à quelqu'un qui ne connaît pas l'idée.
 - **Un pointillé qui va jusqu'à la cible joue à la place du joueur.** Complet à la première manche, plus court ensuite.
 
 ## Tester
