@@ -310,11 +310,7 @@ test('API', { skip: !API }, async t => {
   const br = (await call(a, 'GET', '/board/records/essaim')).rows; assert.ok(ours(br).length >= 2); assert.ok(br.every((r, i) => !i || br[i - 1].best >= r.best));
   // Victoires : seulement les journées finies avant celle demandée
   const wins = async d => (await call(a, 'GET', `/board/${d}`)).wins; assert.deepEqual(await wins(20261221), []); assert.ok((await wins(day)).every(w => w.n > 0 && w.last < day && w.name));
-  const tomorrow = dayNum(day) + 1, monday = tomorrow - (tomorrow + 3) % 7;
-  const next = await wins(numDay(tomorrow)), start = await wins(numDay(monday));
-  assert.equal(next.reduce((n, w) => n + w.week, 0),
-    next.reduce((n, w) => n + w.n, 0) - start.reduce((n, w) => n + w.n, 0));
-  assert.ok(start.every(w => w.week === 0));
+  assert.ok((await wins(day)).every(w => !("week" in w)));
   // Couronne : le lendemain de la saison en cours, elle revient au meilleur total d'aujourd'hui
   const apres = await call(a, 'GET', `/board/${numDay(dayNum(seasonOf(day).to) + 1)}`); assert.ok(apres.crown.length && apres.crown.every(w => w.n === apres.crown[0].n)); assert.deepEqual(apres.race, []);
   // Avis : sans compte, avec validation

@@ -11,7 +11,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const S = load(); Snd.muted = S.muted;
 const persist = () => save(S);
-const VERSION = '34';
+const VERSION = '35';
 const TAB = Math.random();               // distingue les onglets ouverts en même temps
 let day = today(), game = GAMES[gameOf(day)], boardDay = day, vue = 'jour', records = false;   // vue : jour, saison ou records
 const val = (n, g = game) => nf(n) + (g.unit ? ' ' + g.unit : '');   // espace insécable
@@ -160,8 +160,26 @@ const crown = (cls = '') => { const s = document.createElementNS('http://www.w3.
 const named = (name, as = name) => kings.includes(name) ? [crown(), as] : [as];
 const tous = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' et ' + l.at(-1) : l[0];
 const unit = (n, s) => `${nf(n)} ${auxPoints(s) ? 'point' : 'victoire'}${n > 1 ? 's' : ''}`;
+function podium(list, s) {
+  const card = $('podium'), me = list.find(w => w.me);
+  card.hidden = !list.length;
+  if (card.hidden) return;
+  const gap = list[0].n - (me?.n || 0);
+  const hint = gap ? `À ${unit(gap, s)} de la tête` : me.rang !== 1 ? 'Départage aux victoires' :
+    list[1]?.rang === 1 ? 'En tête à égalité' : 'Tu es en tête !';
+  const score = n => auxPoints(s) ? `${n} pt${n > 1 ? 's' : ''}` : unit(n, s);
+  const mine = !me ? score(0) : list.indexOf(me) >= 3 ? `${me.rang}ᵉ · ${score(me.n)}` : '';
+  card.replaceChildren(
+    el('b', { textContent: `Saison ${s.no} · Jour ${s.total - s.left}/${s.total}${!s.left && auxPoints(s) ? ' · Finale ×2' : ''}` }),
+    el('span', { className: 'leaders' }, ...list.slice(0, 3).map((w, i) =>
+      el('span', { className: w.me ? 'mine' : '' },
+        el('span', { textContent: `${['🥇', '🥈', '🥉'][(w.rang || i + 1) - 1]} ${w.me ? 'Toi' : w.name}` }),
+        el('strong', { textContent: score(w.n) })))),
+    el('small', { textContent: mine ? `${mine} · ${hint}` : hint }));
+}
 function race(list) {                      // la course à la prochaine couronne, sous le classement du jour
   const s = seasonOf(day), top = list.filter((w, i) => i < 3 || w.me), r = $('race'); r.hidden = vue !== 'jour' || boardDay !== day; if (r.hidden) return;
+  podium(list, s);
   r.replaceChildren(el('b', { textContent: `Couronne de la saison ${s.no}` }), (top.length ? top.map(w => `${w.me ? 'toi' : w.name} ${w.n}`).join(', ') : `Aucun${auxPoints(s) ? ' point' : 'e victoire'} pour l’instant`) + `. Remise après le ${shortOf(s.to)}.`, el('u', { textContent: 'Voir la saison' }));
 }
 // Annoncée une fois à chaque joueur, à sa première ouverture de la nouvelle saison. S.crown : premier jour de la dernière saison annoncée.
@@ -213,7 +231,7 @@ function paint(g) {
 }
 function statsOf(r) { return [['1er score', val(r.first, GAMES[r.game])], ['Meilleur', val(r.best, GAMES[r.game])], ['Essais', nf(r.tries)], ['Temps', clock(r.time)]].map(([k, v]) => el('div', {}, el('dt', { textContent: k }), el('dd', { textContent: v }))); }
 function home() {
-  if (today() !== day) { day = today(); game = GAMES[gameOf(day)]; boardDay = day; meneur = null; }
+  if (today() !== day) { $('podium').hidden = true; day = today(); game = GAMES[gameOf(day)]; boardDay = day; meneur = null; }
   paint(game); buildPlanet();
   const s = seasonOf(day), bar = $('season').lastElementChild; $('season').firstElementChild.textContent = `Saison ${s.no} : ${s.left > 1 ? s.left + ' jeux à venir' : s.left ? 'plus qu’un jeu à venir' : auxPoints(s) ? 'finale, points doublés' : 'dernier jeu'}`; bar.max = s.total; bar.value = s.total - s.left;
   $('date').textContent = dateOf(day); $('title').textContent = game.name; $('rule').textContent = game.rule;
@@ -265,7 +283,7 @@ function stats() {
 }
 let boardReq = 0;
 async function board() {
-  $('week').hidden = true;
+  $('wins').hidden = true;
   records = vue === 'records'; const enSaison = vue === 'saison' && ranks.open;
   for (const [b, v] of [['modeDay', 'jour'], ['modeSeason', 'saison'], ['modeAll', 'records']]) $(b).setAttribute('aria-pressed', vue === v);
   $('dayPrev').style.visibility = enSaison ? 'hidden' : ''; $('dayNext').hidden = enSaison; $('aide').hidden = !enSaison; if (enSaison) return season();
@@ -289,11 +307,6 @@ async function board() {
 }
 // Les gagnants d'hier, puis les trois premiers au total, et toi.
 function victories(list) {
-  const weekly = list.filter(v => v.week).sort((a, b) => b.week - a.week);
-  $('week').hidden = false;
-  $('week').replaceChildren(el('b', { textContent: 'Victoires depuis lundi' }),
-    ...weekly.map(v => el('p', {}, el('span', { textContent: v.name + (v.me ? ' (toi)' : '') }), el('b', { textContent: v.week }))),
-    el('small', { textContent: weekly.length ? 'Seules les journées terminées comptent.' : 'Aucune victoire cette semaine.' }));
   const hier = list.filter(v => v.last === numDay(dayNum(day) - 1)), w = hier[0];
   const titre = hier.length > 1 ? `Hier, 1ers ex æquo · ${hier.map(v => v.me ? 'toi' : v.name).join(' et ')}` : w?.me ? 'Tu as gagné hier' : `${w?.name} a gagné hier`;
   $('wins').hidden = !list.length;
@@ -372,7 +385,8 @@ function welcome() {
 /* ---------- Quoi de neuf : montré une fois à chaque joueur après une mise à jour ---------- */
 // Une ligne par nouveauté, la plus récente en haut : [VERSION qui l'apporte, titre, explication]. Qui a sauté des versions voit tout ce qu'il a manqué.
 const NEWS = [
-  [33, 'Le classement de la semaine', 'Ouvre le classement du jour pour voir les victoires depuis lundi. Le vote peut se terminer dès que tout le monde a voté.'],
+  [35, 'La saison sur l’accueil', 'Retrouve le trio de tête, tes points et ton écart avec la première place. Touche le podium pour voir toute la saison.'],
+  [33, 'Vote accéléré', 'Le vote peut se terminer dès que tout le monde a voté.'],
   [32, 'À toi de voter', 'Retrouve les idées qui attendent ton vote sur l’accueil. Après une partie, « Plus tard » te permet de passer à la suivante au prochain essai.'],
   [31, '400 badges à gagner', 'Touche la médaille pour découvrir 13 badges par jeu et 10 badges communs. Les défis de précision comptent dès cette mise à jour.'],
   [28, 'Boîte à idées', 'Après 3 jours, une seule voix suffit pour trancher. Seules les idées sans vote restent ouvertes.'],
@@ -785,7 +799,8 @@ $('sound').onclick = () => { S.muted = Snd.muted = !S.muted; persist(); if (S.mu
 $('dayPrev').onclick = () => { boardDay = numDay(dayNum(boardDay) - 1); board(); };
 $('dayNext').onclick = () => { boardDay = numDay(dayNum(boardDay) + 1); board(); };
 $('ranksBtn').onclick = () => { ranks.showModal(); retour(); board(); };
-$('wins').onclick = () => { boardDay = numDay(dayNum(day) - 1); ranks.showModal(); retour(); board(); };
+$('podium').onclick = () => { vue = 'saison'; ranks.showModal(); retour(); board(); };
+$('wins').onclick = () => { boardDay = numDay(dayNum(day) - 1); board(); };
 $('ranksClose').onclick = () => ranks.close();
 $('invite').onclick = () => share('Un nouveau mini-jeu chaque jour, le même pour tout le monde. Viens te mesurer à moi.', link());
 $('notif').onclick = toggleBell; showBell();
