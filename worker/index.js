@@ -171,16 +171,13 @@ async function route(req, env, path, ctx) {
     const cursor = Number(new URL(req.url).searchParams.get('after')), after = Number.isSafeInteger(cursor) ? cursor : 0;
     const { n = 0, ...idea } = await q('SELECT i.id, de AS name, texte AS text, count(*) OVER () AS n FROM idees i WHERE statut = ?1 AND player <> ?2 AND NOT EXISTS (SELECT 1 FROM votes WHERE idea = i.id AND player = ?2) ORDER BY (i.id > ?3) DESC, i.id LIMIT 1', 'vote', me, after).first() || {};
     // `wins` : victoires des journées finies avant celle-ci. `last` : la dernière. ponytail: relit tous les scores, garder un total par joueur au-delà de quelques milliers de lignes.
-    // Le 1er janvier 1970 était un jeudi. Le jour demandé suit le calendrier du joueur.
-    const d = dayNum(+m[1]);
-    const monday = Number.isFinite(d) ? +new Date((d - (d + 3) % 7) * 864e5).toISOString().slice(0, 10).replaceAll('-', '') : 0;
-    const wins = m[1].startsWith('records/') ? [] : (await q(`SELECT p.name, count(*) AS n, sum(v.day >= ?3) AS week, max(v.day) AS last, v.player = ?1 AS me FROM victoires v JOIN players p ON p.id = v.player
-      WHERE v.day < ?2 GROUP BY v.player ORDER BY n DESC, last DESC`, me, +m[1], monday).all()).results;
+    const wins = m[1].startsWith('records/') ? [] : (await q(`SELECT p.name, count(*) AS n, max(v.day) AS last, v.player = ?1 AS me FROM victoires v JOIN players p ON p.id = v.player
+      WHERE v.day < ?2 GROUP BY v.player ORDER BY n DESC, last DESC`, me, +m[1]).all()).results;
     if (m[1].startsWith('records/')) return { rows: results.map(r => ({ ...r, me: !!r.me })), votes: n, idea: n && idea.id > after ? idea : null, wins: [] };
     // `crown` et `prix` : la saison d'avant. `race` : la course en cours, sans la journée du jour. Les règles sont dans points.js.
     // ponytail: relit deux saisons à chaque fois, garder le résultat des saisons finies au-delà de quelques dizaines de joueurs.
     const day = +m[1], s = seasonOf(day), old = s.no > 1 ? seasonOf(numDay(jour(s.from) - 1)) : null, court = l => l.map(p => ({ name: p.name, n: p.n, me: p.player === me }));
-    const [avant, encours] = await Promise.all([old ? rangs(q, old) : [], rangs(q, s)]), crown = old ? court(couronne(bilan(avant, old))) : [], race = court(bilan(encours, s, day - 1).filter(p => p.n));
+    const [avant, encours] = await Promise.all([old ? rangs(q, old) : [], rangs(q, s)]), crown = old ? court(couronne(bilan(avant, old))) : [], race = bilan(encours, s, day - 1).filter(p => p.n).map(p => ({ name: p.name, n: p.n, rang: p.rang, me: p.player === me }));
     const gagnes = old && auxPoints(old) && crown.length ? prix(avant, (await q('SELECT victim AS player, count(*) AS n FROM tartes WHERE day BETWEEN ? AND ? GROUP BY victim', old.from, old.to).all()).results, { ...old, mi: numDay(jour(old.from) + (old.total >> 1) - 1) }).map(p => ({ id: p.id, n: p.n, qui: court(p.qui) })) : [];
     const tarte = await q('SELECT p.name, t.quoi FROM tartes t JOIN players p ON p.id = t.player WHERE t.victim = ? AND t.day = ? AND t.seen = 0 ORDER BY t.id DESC LIMIT 1', me, day).first();
     return { rows: results.map(r => ({ ...r, me: !!r.me })), votes: n, idea: n && idea.id > after ? idea : null, wins: wins.map(w => ({ ...w, me: !!w.me })), crown, race, tarte, prix: gagnes };

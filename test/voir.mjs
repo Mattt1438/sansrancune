@@ -12,6 +12,11 @@ const at = opt('at', '0,3,10,25').split(',').map(Number), day = +opt('day', 2026
 const root = join(import.meta.dirname, '..'), bot = opt('bot', `${id}.mjs`);
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const srv = createServer(async (q, r) => {
+  if (id === 'demarrage' && q.url.startsWith('/api/board/')) {
+    const race = ['Alex', 'Sam', 'Simon', 'Test'].map((name, i) => ({ name, rang: i + 1, n: 42 - i * 4, me: i === 3 }));
+    r.writeHead(200, { 'content-type': 'application/json' });
+    return r.end(JSON.stringify({ rows: [], race, wins: [], votes: 0 }));
+  }
   const p = normalize(decodeURIComponent(q.url.split('?')[0])), f = p.startsWith('/test/') ? join(root, p) : join(root, 'public', p === '/' ? 'index.html' : p);
   try { const b = await readFile(f); r.writeHead(200, { 'content-type': MIME[extname(f)] || 'application/octet-stream' }); r.end(b); } catch { r.writeHead(404); r.end(); }
 }).listen(0);
@@ -44,6 +49,10 @@ try {
   const shot = async name => { const r = await cdp('Page.captureScreenshot', { format: 'png' }), f = join(out, name + '.png'); await writeFile(f, Buffer.from(r.data, 'base64')); console.log(f); };
   if (id === 'demarrage') {
     if (!await run('!!window.__orbis')) throw new Error('Initialisation de l’application bloquée');
+    for (let i = 0; i < 50 && await run("document.querySelector('#podium').hidden"); i++) await new Promise(r => setTimeout(r, 100));
+    const summary = await run("document.querySelector('#podium').innerText");
+    if (!summary.includes('Alex') || !summary.includes('4ᵉ · 30 pts') || !summary.includes('12 points')) throw new Error('Podium incomplet ' + summary);
+    if (process.argv.includes('--out')) await shot('podium');
     const point = await run(`(() => {
       const { x, y, width, height } = document.querySelector('#play').getBoundingClientRect();
       return { x: x + width / 2, y: y + height / 2 };
