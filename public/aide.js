@@ -2,7 +2,7 @@
 export const AIDE = {
   bowling: [
     'Cinq manches, deux lancers par manche. Chaque quille vaut 10 points. Un spare ajoute 65 points. Un strike ajoute de 230 à 350 points selon la vitesse et la précision.',
-    'Pars de la boule et glisse vers les quilles. Pour le meilleur strike, glisse loin et vise juste à côté de la première quille.',
+    'Dès la troisième manche, Octave tend le bras pour dévier ta boule. Si le trait de visée vire au rouge, attends qu’il retire son bras ou change de direction.',
   ],
   lancer: [
     'Tu as trois lancers. Seule la meilleure distance compte, rebonds compris.',

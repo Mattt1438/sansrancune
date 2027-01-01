@@ -1,6 +1,6 @@
 import { create } from '../../public/games/bowling.js';
 import { rng, STEP } from '../../public/core.js';
-import good from './bowling.mjs';
+import good, { joue } from './bowling.mjs';
 import medium from './bowling-moyen.mjs';
 import beginner from './bowling-nul.mjs';
 import ace from './bowling-as.mjs';
@@ -19,19 +19,22 @@ function round(day, tryNo, bot) {
     score: value => { total = value; }, side: noop, end: () => { done = true; } };
   const game = create(env), mem = { rng: rng(day * 19 + tryNo) };
   const { down, move, up } = game;
+  const swats = new Set();
   for (let i = 0; !done && t < 90; i++, t += STEP) {
     if (i % 6 === 0) bot(game, t, { down, move, up }, mem);
     game.update(STEP);
+    if (game.g.ball?.swatAt != null) swats.add(game.g.ball);
   }
   if (!done || game.g.score !== total) throw new Error('Partie sans fin ou score incohérent');
-  return { total, t, strikes: game.g.results.filter(r => r.mark === '×').length };
+  return { total, t, strikes: game.g.results.filter(r => r.mark === '×').length, swats: swats.size };
 }
 
-for (const [name, bot] of Object.entries({ beginner, medium, good, ace, fixed, random, idle: noop })) {
+const blind = joue({ skill: 0.92, power: 135, avoid: false });
+for (const [name, bot] of Object.entries({ beginner, medium, good, ace, blind, fixed, random, idle: noop })) {
   const results = [];
   for (let day = 20261221; day < 20261233; day++) {
     for (let i = 0; i < 16; i++) results.push(round(Math.imul(day, 2654435761), i, bot));
   }
   const mean = key => (results.reduce((sum, r) => sum + r[key], 0) / results.length).toFixed(1);
-  console.log(name, { score: mean('total'), seconds: mean('t'), strikes: mean('strikes') });
+  console.log(name, { score: mean('total'), seconds: mean('t'), strikes: mean('strikes'), swats: mean('swats') });
 }

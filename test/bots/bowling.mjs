@@ -1,4 +1,4 @@
-export function joue({ skill = 1, power = 142, delay = 0.55 } = {}) {
+export function joue({ skill = 1, power = 142, delay = 0.55, avoid = true } = {}) {
   return (game, t, act, mem) => {
     const { g } = game;
     if (g.phase !== 'ready') { mem.ready = null; return; }
@@ -9,6 +9,7 @@ export function joue({ skill = 1, power = 142, delay = 0.55 } = {}) {
     const target = 200 + (front.x - 200) * skill + wobble;
     const pocket = g.roll ? 0 : (front.x > 200 ? -12 : 12) * skill;
     const dx = (target + pocket - 200) * power / (590 - front.y);
+    if (avoid && game.danger(dx / power, 300 + 315 * (power - 22) / 125)) return;
     mem.ready = null;
     act.down(200, 590);
     act.move(200 + dx, 590 - power);

@@ -76,6 +76,42 @@ test('Badaboum : rotation, annulation, cascade à la jonction des colonnes et de
   dernier.down(...hint); dernier.up(...hint); avance(dernier, 1);
   assert.equal(dernier.g.s, g.s);
 });
+test('bowling : la trajectoire annonce la déviation d’Octave et attendre laisse passer le même tir', async () => {
+  const { create, FOUL } = await GAMES.bowling.load();
+  const { rng, STEP } = await import('../public/core.js');
+  const muet = new Proxy({}, { get: () => () => {} });
+  const joue = () => create({ rng: rng(41), fx: muet, snd: muet, vib() {}, pal: GAMES.bowling.pal, score() {}, side() {}, end() {} });
+  const avance = (jeu, seconds) => { for (let i = 0; i < Math.round(seconds / STEP); i++) jeu.update(STEP); };
+  const tir = (jeu, pente) => {
+    jeu.down(200, FOUL);
+    jeu.move(200 + pente * 147, FOUL - 147);
+    jeu.up(200 + pente * 147, FOUL - 147);
+  };
+  const rejointOctave = () => {
+    const jeu = joue();
+    for (let i = 0; jeu.g.frame < 2 && i < 4; i++) {
+      assert.equal(jeu.danger(0, 615), false);
+      tir(jeu, 0);
+      avance(jeu, 3.57);
+    }
+    assert.equal(jeu.g.frame, 2);
+    return jeu;
+  };
+
+  const bloqué = rejointOctave(), libre = rejointOctave();
+  const pente = Math.sign(bloqué.g.pins[0].x - 200) * 0.20;
+  assert.equal(libre.danger(pente, 615), false);
+  tir(libre, pente);
+  avance(libre, 0.38);
+  assert.equal(libre.g.ball.swatAt, undefined);
+
+  avance(bloqué, 0.8);
+  assert.equal(bloqué.danger(pente, 615), true);
+  tir(bloqué, pente);
+  avance(bloqué, 0.38);
+  assert.ok(bloqué.g.ball.swatAt > 0);
+  assert.ok(Math.sign(pente) * bloqué.g.ball.vx < 0);
+});
 // Mêmes couleurs que style.css : voile = 22 % de teinte, texte atténué = 88 % d'encre.
 test('palettes : textes lisibles (contraste 4,5)', () => {
   const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), mix = (a, b, t) => a.map((v, i) => v * t + b[i] * (1 - t));

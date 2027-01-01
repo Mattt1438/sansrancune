@@ -1,11 +1,12 @@
-// La piste est vue en perspective. Les chocs se calculent au sol, dans les mêmes unités partout.
 import { TAU, clamp, lerp, ease, label } from '../core.js';
+import { octave } from '../perso.js';
 
 export const FOUL = 590, HEAD = 310;
 const CENTER = 200, BALL = 16, PIN = 12, HALF = 145, FRAMES = 5, LIMIT = 46;
 const INK = '#10282e', BRASS = '#cb9654', IVORY = '#fff2d2';
 const DECK = 205, LINE = FOUL + 11;
 const MAPLE = ['#edb573', '#f4c486', '#e8a668', '#f0bb7f', '#eab178', '#f6c88c'];
+const OCTAVE_Y = 394, SWAT_DEPTH = BALL + 6, CORAL = '#ec7359';
 
 const scale = y => lerp(0.67, 1, clamp((y - 230) / (FOUL - 230), 0, 1));
 export const screenX = (x, y) => CENTER + (x - CENTER) * scale(y);
@@ -30,12 +31,38 @@ export function create(env) {
       }
       return pins;
     });
-  const g = { frame: 0, roll: 0, time: 0, wait: 0, score: 0, phase: 'ready', aim: null, ball: null, pins: [], results: [], call: '' };
+  const g = { frame: 0, roll: 0, time: 0, wait: 0, score: 0, phase: 'ready', aim: null, ball: null, pins: [], results: [], call: '', frameStart: 0 };
 
   function rack() {
     g.pins = decks[g.frame].map(p => ({ ...p, homeX: p.x, homeY: p.y, vx: 0, vy: 0, fall: 0, fallen: false }));
   }
   rack();
+
+  function guardAt(time) {
+    const head = decks[Math.max(2, g.frame)][0].x;
+    const side = Math.sign(head - CENTER);
+    const edge = CENTER + side * (HALF + 28);
+    const tick = (time - g.frameStart) % 2.65;
+    const enabled = g.frame >= 2;
+    const warn = enabled && tick >= 0.32 && tick < 0.8;
+    const active = enabled && tick >= 0.8 && tick < 1.56;
+    const reach = active ? lerp(0.7, 1, ease(clamp((tick - 0.8) / 0.1, 0, 1))) : warn ? 0.7 * ease((tick - 0.32) / 0.48)
+      : enabled && tick >= 1.56 ? 1 - ease(clamp((tick - 1.56) / 0.2, 0, 1)) : 0;
+    const limit = CENTER + (head - CENTER) * (FOUL - OCTAVE_Y) / (FOUL - HEAD) - side * 13;
+    return { side, edge, warn, active, reach, limit, tip: lerp(edge, limit, reach) };
+  }
+
+  const blocks = (guard, x) => guard.active && guard.side * (x - guard.tip) >= -BALL;
+
+  function danger(slope, speed) {
+    if (g.frame < 2) return false;
+    for (const offset of [SWAT_DEPTH, SWAT_DEPTH * 0.5, 0, -SWAT_DEPTH * 0.5, -SWAT_DEPTH]) {
+      const travel = FOUL - OCTAVE_Y - offset;
+      const x = CENTER + slope * travel;
+      if (Math.abs(x - CENTER) <= HALF - BALL && blocks(guardAt(g.time + travel / speed), x)) return true;
+    }
+    return false;
+  }
 
   // Un glissé court suffit. La longueur joue sur la vitesse, la pente sur la direction.
   function shot(x, y) {
@@ -105,7 +132,8 @@ export function create(env) {
     const strike = cleared && g.roll === 0, spare = cleared && g.roll === 1;
     const points = fallen * 10 + (strike ? 230 + g.ball.precision : spare ? 65 : 0);
     g.score += points;
-    g.call = strike ? 'STRIKE !' : spare ? 'SPARE !' : fallen ? fallen + (fallen === 1 ? ' QUILLE' : ' QUILLES') : g.ball.gutter ? 'GOULOTTE' : 'RATÉ';
+    g.call = strike ? 'STRIKE !' : spare ? 'SPARE !' : fallen ? fallen + (fallen === 1 ? ' QUILLE' : ' QUILLES')
+      : g.ball.swatAt != null ? 'DÉVIÉ !' : g.ball.gutter ? 'GOULOTTE' : 'RATÉ';
     if (strike || spare) {
       snd.good();
       fx.burst(CENTER, 255, [pal.accent, '#ffffff', '#ff7d78'], strike ? 42 : 24, { sp: 165, g: 180 });
@@ -127,6 +155,7 @@ export function create(env) {
     if (mark || rolls.length === 2) {
       if (g.frame === FRAMES - 1) { finish(); return; }
       g.frame++;
+      g.frameStart = g.time;
       g.roll = 0;
       rack();
     } else {
@@ -161,6 +190,19 @@ export function create(env) {
       b.x = CENTER + Math.sign(b.x - CENTER) * (HALF - 5);
       b.vx = 0;
       b.gutter = true;
+    }
+    if (g.frame >= 2 && !b.gutter && b.swatAt == null && Math.abs(b.y - OCTAVE_Y) <= SWAT_DEPTH) {
+      const guard = guardAt(g.time);
+      if (blocks(guard, b.x)) {
+        b.swatAt = g.time;
+        b.vx -= guard.side * 240;
+        b.vy *= 0.84;
+        b.precision = 0;
+        fx.burst(screenX(b.x, b.y), b.y - 12, [CORAL, IVORY], 18, { sp: 110, g: 160 });
+        fx.shake(4);
+        snd.thud(0.2);
+        env.vib(18);
+      }
     }
     if (!b.gutter) for (const p of g.pins) if (b.y >= 195) hit(b, p, BALL + PIN, true);
     for (let i = 0; i < g.pins.length; i++) {
@@ -211,7 +253,6 @@ export function create(env) {
     c.fillRect(view.x0, 308, view.x1 - view.x0, view.y1 - 308);
     c.fillStyle = '#245059';
     c.fillRect(view.x0, 206, view.x1 - view.x0, 3);
-    c.fillRect(view.x0, 290, view.x1 - view.x0, 2);
     for (const x of [30, 370]) {
       rect(c, x - 7, 217, 14, 63, 7, '#123239');
       rect(c, x - 3, 224, 6, 43, 3, '#4b7978');
@@ -259,6 +300,61 @@ export function create(env) {
       c.closePath();
       c.fill();
       disk(c, CENTER + i * 28, LINE + 34, i ? 1.8 : 2.5, 1.4, '#a1bbb0');
+    }
+  }
+
+  function trick(c, guard, t) {
+    const { side, edge, reach, tip, warn, active, limit } = guard;
+    const y = OCTAVE_Y, home = screenX(edge, y);
+    const bent = g.ball?.swatAt != null && g.time - g.ball.swatAt < 0.75;
+    if (warn || active) {
+      const lo = Math.min(limit, edge), hi = Math.max(limit, edge);
+      c.save();
+      c.globalAlpha = warn ? 0.4 : 0.58;
+      strip(c, Math.max(lo, CENTER - HALF), Math.min(hi, CENTER + HALF), y - 7, y + 7, '#9a5442');
+      for (let i = 8; i < Math.abs(edge - limit) - 28; i += 12) {
+        const x = screenX(limit + i * side, y);
+        c.strokeStyle = IVORY;
+        c.lineWidth = 1.5;
+        c.beginPath();
+        c.moveTo(x - 3, y + 4);
+        c.lineTo(x + 3, y - 4);
+        c.stroke();
+      }
+      c.restore();
+    }
+    disk(c, home + 3 * side, y + 10, 30, 10, '#10282e');
+    rect(c, home - 30, y - 11, 60, 20, 8, '#346368');
+    rect(c, home - 26, y - 11, 52, 11, 5, '#54867f');
+    if (reach > 0.01) {
+      const x = screenX(tip, y);
+      const arm = (color, width, offset) => {
+        c.beginPath();
+        c.moveTo(home, y - 10 + offset);
+        c.quadraticCurveTo(lerp(home, x, 0.44), y + 4 + offset, x, y - 5 + offset);
+        c.strokeStyle = color;
+        c.lineWidth = width;
+        c.lineCap = 'round';
+        c.stroke();
+      };
+      arm('#ad4d45', 14, 1);
+      arm(CORAL, 10, -1);
+      for (const u of [0.48, 0.73, 0.95]) {
+        disk(c, lerp(home, x, u), y - 3 * u, 3.1, 2.1, '#ffc2a1');
+      }
+    }
+    c.save();
+    c.translate(home - side * 3, y - (g.frame >= 2 ? 24 : 17) - (bent ? 4 : 0));
+    c.scale(0.42, 0.42);
+    octave(c, { t, mood: bent ? 'content' : warn || active ? 'effort' : 'grogne', col: '#ed8162', look: -side });
+    c.restore();
+    if (g.frame >= 2) {
+      rect(c, home - 23, y - 59, 46, 14, 6, active ? '#9b4637' : '#203e42');
+      label(c, 'Octave', home, y - 52, 8.5, IVORY, null);
+      for (let i = 0; i < 3; i++) {
+        const lit = active || (warn && reach > i * 0.08);
+        disk(c, home + (i - 1) * 7, y + 5, 1.8, 1.8, lit ? '#ffb879' : '#26494d');
+      }
     }
   }
 
@@ -313,9 +409,14 @@ export function create(env) {
 
   function ball(c, b) {
     const x = screenX(b.x, b.y), s = scale(b.y);
-    const r = BALL * s;
-    const y = b.y - r;
+    const r = BALL * s, y = b.y - r;
     const spin = b.spin || 0;
+    if (b === g.ball && g.phase === 'rolling' && !b.gutter && b.swatAt == null) {
+      for (const delay of [0.065, 0.038]) {
+        const from = b.y - b.vy * delay;
+        if (from < FOUL) disk(c, screenX(b.x - b.vx * delay, from), from - 4, r * 0.63, r * 0.25, '#10282e24');
+      }
+    }
     disk(c, x + 4 * s, b.y + 1.5, r * 1.25, r * 0.33, '#a56848');
     c.save();
     c.beginPath();
@@ -342,45 +443,25 @@ export function create(env) {
     disk(c, x - r * 0.51, y - r * 0.51, r * 0.21, r * 0.12, '#b8e1cc');
   }
 
-  function guide(c, t) {
-    if (g.aim && g.aim.y - g.aim.toY >= 16) {
-      const { slope, speed } = shot(g.aim.toX, g.aim.toY);
-      const power = clamp((speed - 300) / 315, 0, 1);
-      for (let y = FOUL - 31; y >= HEAD + 12; y -= 19) {
-        const x = CENTER + (FOUL - y) * slope;
-        if (Math.abs(x - CENTER) >= HALF - BALL) break;
-        const size = scale(y) * lerp(2.6, 4.3, power);
-        disk(c, screenX(x, y), y, size, size * 0.7, '#18545b');
-      }
-      for (let i = 0; i < 5; i++) {
-        rect(c, 167 + i * 14, 615, 11, 3, 1.5, i / 5 < power ? IVORY : '#78948a');
-      }
-      return;
+  function guide(c) {
+    if (!g.aim || g.aim.y - g.aim.toY < 16) return;
+    const { slope, speed } = shot(g.aim.toX, g.aim.toY);
+    const power = clamp((speed - 300) / 315, 0, 1);
+    const blocked = danger(slope, speed);
+    for (let y = FOUL - 31; y >= HEAD + 12; y -= 19) {
+      const x = CENTER + (FOUL - y) * slope;
+      if (Math.abs(x - CENTER) >= HALF - BALL || (blocked && y < OCTAVE_Y - 4)) break;
+      const size = scale(y) * lerp(2.6, 4.3, power);
+      disk(c, screenX(x, y), y, size, size * 0.7, blocked && y < OCTAVE_Y + 51 ? '#9b4031' : '#18545b');
     }
-    if (g.frame || g.roll || g.aim) return;
-    const u = ease(t % 1.25 / 1.25);
-    const y = 538 - 20 * u;
-    c.save();
-    c.globalAlpha = Math.sin(Math.PI * u) * 0.8;
-    c.strokeStyle = '#17535a';
-    c.lineWidth = 3.2;
-    c.lineJoin = 'round';
-    c.lineCap = 'round';
-    c.beginPath();
-    c.moveTo(CENTER - 7, y + 6);
-    c.lineTo(CENTER, y);
-    c.lineTo(CENTER + 7, y + 6);
-    c.stroke();
-    c.restore();
+    for (let i = 0; i < 5; i++) rect(c, 167 + i * 14, 615, 11, 3, 1.5, i / 5 < power ? IVORY : '#78948a');
   }
 
   function draw(c, t) {
     alley(c);
     scoreboard(c);
-    if (g.phase === 'ready') guide(c, t);
-    const moving = g.ball && g.ball.y > DECK;
-    // Une boule déjà passée derrière une quille se dessine avant celle-ci.
-    let drawBall = moving;
+    if (g.phase === 'ready') guide(c);
+    let drawBall = g.ball && g.ball.y > DECK;
     for (const p of g.pins.slice().sort((a, b) => a.y - b.y)) {
       if (drawBall && g.ball.y < p.y) {
         ball(c, g.ball);
@@ -388,8 +469,18 @@ export function create(env) {
       }
       if (p.y > DECK) pin(c, p);
     }
-    if (drawBall) ball(c, g.ball);
+    if (drawBall && g.ball.y < OCTAVE_Y) ball(c, g.ball);
+    trick(c, guardAt(g.time), t);
+    if (drawBall && g.ball.y >= OCTAVE_Y) ball(c, g.ball);
     if (g.phase === 'ready') ball(c, { x: CENTER, y: FOUL });
+    if (g.phase === 'ready' && g.frame === 2 && g.time - g.frameStart < 1.8 && !g.aim) {
+      rect(c, 118, 415, 164, 28, 9, INK);
+      label(c, 'Octave tend le bras !', CENTER, 429, 12, IVORY, null);
+    }
+    if (g.phase === 'rolling' && g.ball.swatAt != null && g.time - g.ball.swatAt < 0.7) {
+      rect(c, 147, 433, 106, 25, 8, '#9b4637');
+      label(c, 'Dévié !', CENTER, 445, 13, IVORY, null);
+    }
 
     if (g.call) {
       const { mark, points } = g.results[g.frame];
@@ -405,5 +496,5 @@ export function create(env) {
       }
     }
   }
-  return { g, hint: [CENTER, FOUL + 32], keyboardStart: [CENTER, FOUL], down, move, up, cancel: () => { g.aim = null; }, update, draw };
+  return { g, hint: [CENTER, FOUL + 32], keyboardStart: [CENTER, FOUL], danger, down, move, up, cancel: () => { g.aim = null; }, update, draw };
 }
