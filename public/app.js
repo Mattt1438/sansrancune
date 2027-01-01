@@ -11,7 +11,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const S = load(); Snd.muted = S.muted;
 const persist = () => save(S);
-const VERSION = '35';
+const VERSION = '36';
 const TAB = Math.random();               // distingue les onglets ouverts en même temps
 let day = today(), game = GAMES[gameOf(day)], boardDay = day, vue = 'jour', records = false;   // vue : jour, saison ou records
 const val = (n, g = game) => nf(n) + (g.unit ? ' ' + g.unit : '');   // espace insécable
@@ -332,7 +332,7 @@ function rowOf(r, i, l) {
 
 /* ---------- Fenêtres ---------- */
 const dlg = $('dlg'), ranks = $('ranks');
-function sheet(...kids) { dlg.replaceChildren(...kids); dlg.setAttribute('aria-label', dlg.querySelector('h2').textContent); if (!dlg.open) dlg.showModal(); retour(); }
+function sheet(...kids) { dlg.replaceChildren(...kids.filter(k => k != null)); dlg.setAttribute('aria-label', dlg.querySelector('h2').textContent); if (!dlg.open) dlg.showModal(); retour(); }
 const btn = (textContent, onclick, cls = '') => el('button', { textContent, onclick, className: 'btn ' + cls });
 const close = () => dlg.close();
 dlg.addEventListener('click', e => { if (e.target === dlg && !run && !dlg.querySelector('form')) close(); });   // un toucher à côté n'efface pas un texte

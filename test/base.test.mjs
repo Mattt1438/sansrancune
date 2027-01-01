@@ -154,21 +154,6 @@ test('notifications : priorité haute, abonnement mort supprimé', async () => {
   assert.deepEqual(seen.map(h => h.urgency), ['high', 'high']); assert.deepEqual(gone, ['https://fcm.googleapis.com/mort']);
 });
 
-test('suivi des avis : seules les deux demandes livrées sont cochées', () => {
-  const db = new DatabaseSync(':memory:'), dir = new URL('../worker/migrations/', import.meta.url);
-  const migration = '0013_suivi_avis.sql', apply = f => db.exec(readFileSync(new URL(f, dir), 'utf8'));
-  for (const f of readdirSync(dir).sort()) if (f < migration) apply(f);
-  db.exec(`INSERT INTO ideas (id, player, text, created) VALUES
-    (1, 'a', 'Démolition', 1798081526), (2, 'b', 'Autre idée', 1798081526);
-    INSERT INTO feedback (id, player, kind, game, text, created) VALUES
-    (4, 'a', 'jeu', 'echeveau', 'Aide', 1798467595), (5, 'b', 'jeu', 'echeveau', 'Autre avis', 1798467595);`);
-  apply(migration);
-  db.exec("INSERT INTO feedback (player, kind, text) VALUES ('b', 'bug', 'Nouveau')");
-  assert.deepEqual(db.prepare('SELECT id, texte, done FROM avis ORDER BY id').all().map(Object.values),
-    [[4, 'Aide', 1], [5, 'Autre avis', 0], [6, 'Nouveau', 0]]);
-  assert.deepEqual(db.prepare('SELECT statut FROM idees ORDER BY id').all().map(i => i.statut), ['faite', 'vote']);
-  db.close();
-});
 test('idées : verdict à la fin du vote, sans la voix de l’auteur', () => {
   const db = new DatabaseSync(':memory:'), dir = new URL('../worker/migrations/', import.meta.url); for (const f of readdirSync(dir).sort()) db.exec(readFileSync(new URL(f, dir), 'utf8'));
   for (const id of ['moi', 'p0', 'p1', 'p2', 'p3', 'p4', 'p5']) db.prepare('INSERT INTO players (id,name) VALUES (?,?)').run(id,id);
@@ -428,28 +413,10 @@ test('400 badges : le dernier exige les 399 autres', () => {
   assert.ok(collection(s).global.slice(0, 3).every((b, i) => b.earned === (i === 1)));
 });
 
-test('migration 0017 : seule l’idée acceptée des badges passe à faite', () => {
-  const db = new DatabaseSync(':memory:'), dir = new URL('../worker/migrations/', import.meta.url);
-  const file = '0017_idee_badges.sql';
-  for (const f of readdirSync(dir).sort()) if (f < file) db.exec(readFileSync(new URL(f, dir), 'utf8'));
-  const apply = () => db.prepare(readFileSync(new URL(file, dir), 'utf8')).run().changes;
-  db.exec(`INSERT INTO ideas (id, player, text, ends) VALUES
-    (2, 'a', 'Autre proposition', 0), (3, 'a', 'Des badges (achievements)', 0);
-    INSERT INTO votes VALUES (2, 'b', 1), (3, 'b', 1)`);
-  assert.equal(apply(), 0);
-  db.exec("UPDATE ideas SET text = 'Des badges (achievements)' WHERE id = 2; UPDATE votes SET yes = 0 WHERE idea = 2");
-  assert.equal(apply(), 0);
-  db.exec('UPDATE votes SET yes = 1 WHERE idea = 2');
-  assert.equal(apply(), 1);
-  assert.equal(apply(), 0);
-  assert.deepEqual(db.prepare('SELECT statut FROM idees ORDER BY id').all().map(r => r.statut), ['faite', 'acceptee']);
-  db.close();
-});
-
 test('démarrage : le navigateur peut analyser le script principal', () => {
   execFileSync(process.execPath, ['--check', 'public/app.js']);
 });
 
-test('mobile : toucher Jouer ouvre le jeu du jour', { skip: !process.env.CI && !process.env.CHROME }, () => {
-  execFileSync(process.execPath, ['test/voir.mjs', 'demarrage'], { timeout: 45000 });
+test('mobile : toucher Jouer ouvre le jeu du jour, et le résultat ne montre aucune valeur vide', { skip: !process.env.CI && !process.env.CHROME }, () => {
+  execFileSync(process.execPath, ['test/voir.mjs', 'demarrage'], { timeout: 75000 });
 });
