@@ -4,7 +4,7 @@ export const DEBUT = 1;                    // première saison jouée aux points
 export const BAREME = [5, 3, 2], JOUE = 1;   // points des trois premiers, et de tous les autres
 // Les casse-têtes du catalogue (un test compare avec `family`), recopiés car le serveur ne charge pas les jeux.
 export const CASSE = ['carrousel', 'fioles', 'bouchon', 'boulons', 'echeveau', 'soute', 'aiguillage', 'triplette', 'fusion', 'balance', 'dalles'];
-export const auxPoints = s => s.no >= DEBUT, oubli = s => Math.round(s.total / 6), garde = s => s.total - oubli(s);   // journées qu'on peut rater : 5 sur 30 jours, 1 sur une semaine
+export const auxPoints = s => s.no >= DEBUT, oubli = s => Math.round(s.total / 6), garde = s => s.total - oubli(s);   // journées qu'on peut rater : 1 sur une semaine, 2 sur les 14 jours de la saison 1
 export const ptsOf = (rang, n, finale) => (n > 1 && BAREME[rang - 1] || JOUE) * (finale ? 2 : 1);   // seul à jouer : le point de présence
 
 // rows : une ligne par joueur et par journée { day, player, game, rang, n }. `until` : dernière journée comptée, celle en cours est provisoire.

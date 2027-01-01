@@ -388,7 +388,7 @@ function welcome() {
 /* ---------- Quoi de neuf : montré une fois à chaque joueur après une mise à jour ---------- */
 // Une ligne par nouveauté, la plus récente en haut : [VERSION qui l'apporte, titre, explication]. Qui a sauté des versions voit tout ce qu'il a manqué.
 const NEWS = [
-  [39, 'Une saison par semaine', 'La saison 1 se joue jusqu’au 19 janvier, comme prévu. Ensuite, une nouvelle couronne chaque semaine, du lundi au dimanche. Ta pire journée s’efface, et le dimanche compte double. Pour commencer, une saison éclair du 20 au 24 janvier.'],
+  [39, 'Une saison par semaine', 'La saison 1 finit ce dimanche 3 janvier, et ce jour-là les points comptent double. Ensuite, une nouvelle couronne chaque semaine, du lundi au dimanche. Ta pire journée de la semaine s’efface.'],
   [38, 'Bowling et sobriquets', 'Dose ton lancer, trace des courbes et évite Octave sur sa planche, dans S’entraîner. Au classement de la saison, tes exploits et tes ratés te valent un sobriquet. Touche-le pour voir la liste.'],
   [35, 'La saison sur l’accueil', 'Retrouve le trio de tête, tes points et ton écart avec la première place. Touche le podium pour voir toute la saison.'],
   [33, 'Vote accéléré', 'Le vote peut se terminer dès que tout le monde a voté.'],
@@ -399,12 +399,12 @@ const NEWS = [
   [26, 'Victoire partagée', 'Dès le 29 décembre, même score, même place ! Deux premiers gagnent chacun 5 points et une victoire. Le joueur suivant est troisième.'],
   [25, 'Comment battre ton record ?', 'Tape sur « ? » avant de jouer pour découvrir comment marquer des points et une astuce pour chaque jeu. Retrouve aussi l’aide en pause et après ta partie.'],
   [24, 'Badaboum !', 'Dans « S’entraîner », fais tourner la tour d’Octave et vise la couleur du boulet. Réunis quatre blocs en les faisant tomber pour déclencher une cascade !'],
-  [22, 'Une saison de 30 jours, aux points', 'Du 21 décembre au 19 janvier, et tes journées déjà jouées comptent. 5 points au premier, 3 au deuxième, 2 au troisième, 1 aux autres : tout est dans l’onglet « Saison » du classement.'],
+  [22, 'La saison se joue aux points', '5 points au premier, 3 au deuxième, 2 au troisième, 1 aux autres : tout est dans l’onglet « Saison » du classement.'],
   [22, 'Nargue à tes risques', 'Quand tu mènes, ta grimace nargue tout le monde. Choisis-la dans le classement. Et qui te détrône te lance une tarte, un ballon d’eau, Octave ou un bouquet pas très net.'],
   [22, 'Dix jeux à essayer', 'Commence par « La grande évasion » : cours, saute, roule, Octave est derrière. Hockey, basket, course, labyrinthe et les autres sont aussi dans « S’entraîner », hors classement.'],
   [22, 'Ce jeu te plaît ?', 'Un pouce en fin de partie, et c’est noté. Les jeux les plus aimés reviendront, les autres céderont leur place.'],
   [11, 'Deux jeux à essayer', 'Chamboule-tout et Slalom géant sont dans « S’entraîner », hors classement. Joue, puis donne ton avis.'],
-  [11, 'La couronne', 'Une saison, c’est un tour de tous les jeux, et l’accueil montre combien il en reste. Qui a le plus de victoires à la fin porte la couronne toute la saison suivante.'],
+  [11, 'La couronne', 'L’accueil montre combien il reste de jeux dans la saison. Qui a le plus de victoires à la fin porte la couronne toute la saison suivante.'],
   [10, 'Les victoires', 'Le meilleur score de la journée donne une victoire. L’accueil montre qui a gagné hier et le total de chacun. Touche la ligne pour voir le classement d’hier.'],
   [9, 'Ta place en fin de partie', 'Après chaque partie, tu vois ton rang et ce qu’il te manque pour passer devant. S’il y a une idée à voter, elle est là aussi.'],
   [8, 'La boîte à idées', 'Propose un jeu ou un changement. Les autres ont 3 jours pour voter et commenter. Touche la bulle en haut de l’accueil.'],

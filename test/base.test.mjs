@@ -16,18 +16,16 @@ test('calendrier : stable, équitable, sans répétition', () => {
   for (const g of s.games) assert.equal(l.filter(x => x === g).length, 40);
   for (const { games } of SEASONS) for (const g of games) assert.ok(GAMES[g]?.load && GAMES[g].pal, `${g} n'est pas jouable`);
   for (let i = 1; i < SEASONS.length; i++) assert.ok(SEASONS[i].from > SEASONS[i - 1].from);
-  // Une liste à la semaine a assez de jeux, et la suivante commence un lundi : sinon une semaine serait coupée en deux saisons
-  SEASONS.forEach((s, i) => { if (s.semaine) { assert.ok(s.games.length >= 18); if (SEASONS[i + 1]) assert.equal(new Date(dayNum(SEASONS[i + 1].from) * 864e5).getUTCDay(), 1); } });
 });
 test('saison : numéro, durée et jeux à venir', () => {
   const s = d => { const { no, total, left } = seasonOf(d); return [no, total, left]; };
-  assert.deepEqual(s(20261221), [1, 30, 29]); assert.deepEqual(s(20261224), [1, 30, 26]); assert.deepEqual(s(20261225), [1, 30, 25]); assert.deepEqual(s(20270119), [1, 30, 0]);
-  for (const d of [20261221, 20261224, 20261225, 20270119]) assert.deepEqual([seasonOf(d).from, seasonOf(d).to], [20261221, 20270119]);
+  assert.deepEqual(s(20261221), [1, 14, 13]); assert.deepEqual(s(20261225), [1, 14, 9]); assert.deepEqual(s(20270103), [1, 14, 0]);
+  for (const d of [20261221, 20261224, 20261225, 20270103]) assert.deepEqual([seasonOf(d).from, seasonOf(d).to], [20261221, 20270103]);
   // Le jeu de chaque journée est figé, même quand le décompte de la saison change
   assert.equal([20261221, 20261222, 20261223, 20261224, 20261225, 20261226, 20261227, 20270119, 20270120].map(gameOf).join(), 'essaim,lancer,carrousel,trounoir,goupilles,tour,rover,fronde,lancer');
-  // Puis une saison par semaine, du lundi au dimanche. La saison 2 commence un mercredi : 5 jours.
-  assert.deepEqual(s(20270120), [2, 5, 4]); assert.deepEqual(s(20270124), [2, 5, 0]); assert.deepEqual(s(20270125), [3, 7, 6]); assert.deepEqual(s(20270131), [3, 7, 0]); assert.deepEqual(s(20270201), [4, 7, 6]);
-  assert.deepEqual([20270120, 20270124, 20270125, 20270131].map(d => [seasonOf(d).from, seasonOf(d).to]), [[20270120, 20270124], [20270120, 20270124], [20270125, 20270131], [20270125, 20270131]]);
+  // Puis une saison par semaine, du lundi au dimanche, même quand la liste de jeux change un mercredi (20 janvier)
+  assert.deepEqual(s(20270104), [2, 7, 6]); assert.deepEqual(s(20270110), [2, 7, 0]); assert.deepEqual(s(20270111), [3, 7, 6]); assert.deepEqual(s(20270120), [4, 7, 4]);
+  for (const d of [20270118, 20270120, 20270124]) assert.deepEqual([seasonOf(d).from, seasonOf(d).to], [20270118, 20270124]);
   for (let i = 0, d = 20261221; i < 600; i++, d = numDay(dayNum(d) + 1)) { const q = seasonOf(d), l = new Set(); for (let k = dayNum(q.from); k <= dayNum(q.to); k++) l.add(gameOf(numDay(k))); assert.equal(l.size, q.total, `un jeu revient dans la saison du ${d}`); }
 });
 // Un jeu neuf tourne sans navigateur, le premier toucher joue déjà et la partie finit toute seule.
@@ -290,11 +288,11 @@ test('couronne : le plus de points de la saison d’avant, lancement compris, sa
   const tok = 'a'.repeat(48), hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(tok)))].map(b => b.toString(16).padStart(2, '0')).join('');
   const pl = db.prepare('INSERT INTO players (id, name) VALUES (?, ?)'), sc = db.prepare("INSERT INTO scores (day, player, game, first, best, tries, time) VALUES (?, ?, 'essaim', 1, ?, 1, 9)"); for (const [id, n] of [[hash, 'Ana'], ['b', 'Bob'], ['c', 'Cam']]) pl.run(id, n);
   const gagne = (day, qui) => { for (const p of [hash, 'b', 'c']) sc.run(day, p, p === qui ? 90 : 10); };
-  gagne(20261221, 'b'); for (const [d, q] of [[20261225, hash], [20261226, 'c'], [20270118, 'c'], [20270119, hash], [20270120, 'b'], [20270121, 'b'], [20270122, 'c']]) gagne(d, q);
+  gagne(20261221, 'b'); for (const [d, q] of [[20261225, hash], [20261226, 'c'], [20270102, 'c'], [20270103, hash], [20270104, 'b'], [20270105, 'b'], [20270106, 'c']]) gagne(d, q);
   const get = async path => { const r = await worker.fetch(new Request(`https://x.test/api/${path}`, { headers: { authorization: 'Bearer ' + tok } }), { DB, LIMIT: { limit: async () => ({ success: true }) } }, {}), j = await r.json(); assert.equal(r.status, 200, j.error); return j; };
   const vu = async d => { const { crown, race } = await get(`board/${d}`); return [crown, race].map(l => l.map(w => w.name + w.n + (w.me ? '*' : '')).join(' ')); };
-  assert.deepEqual(await vu(20261222), ['', 'Bob5 Ana3* Cam2']); assert.deepEqual(await vu(20261226), ['', 'Ana8* Bob8 Cam4']); assert.deepEqual(await vu(20270119), ['', 'Cam14 Ana14* Bob13']);
-  assert.deepEqual(await vu(20270120), ['Ana24*', '']); assert.deepEqual(await vu(20270122), ['Ana24*', 'Bob10 Ana6* Cam6']); assert.deepEqual(await vu(20270125), ['Bob13', '']);   // la finale du 19 janvier compte double
+  assert.deepEqual(await vu(20261222), ['', 'Bob5 Ana3* Cam2']); assert.deepEqual(await vu(20261226), ['', 'Ana8* Bob8 Cam4']); assert.deepEqual(await vu(20270103), ['', 'Cam14 Ana14* Bob13']);
+  assert.deepEqual(await vu(20270104), ['Ana24*', '']); assert.deepEqual(await vu(20270106), ['Ana24*', 'Bob10 Ana6* Cam6']); assert.deepEqual(await vu(20270111), ['Bob13', '']);   // la finale du 3 janvier compte double
   await t.test('sobriquets : chacun le sien selon ses journées finies de la saison, un titre à voler ne va qu’au premier', async () => {
     const jours = [20270222, 20270223, 20270224, 20270225, 20270226, 20270227], noms = ['Ana', 'Bob', 'Cam', 'Dan', 'Eve', 'Fay', 'Gus', 'Hal', 'Iva', 'Jo'];
     const ids = [hash, 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'], titres = async d => Object.fromEntries((await get(`saison/${d}`)).rows.map(p => [p.name, p.sobriquet]));
@@ -309,34 +307,34 @@ test('couronne : le plus de points de la saison d’avant, lancement compris, sa
     assert.deepEqual(await titres(20270228), { Ana: 'Boss final', Bob: 'Try-harder', Cam: 'Médaille en chocolat', Dan: 'Coup de bol', Eve: 'Loser de tous les temps', Fay: 'Tête à tartes', Gus: 'Touriste', Hal: 'PNJ', Iva: 'Les doigts dans le nez', Jo: 'No-life' });
     db.exec("DELETE FROM scores WHERE day >= 20270222; DELETE FROM tartes; DELETE FROM players WHERE id IN ('d','e','f','g','h','i','j')");
   });
-  t.mock.method(Date, 'now', () => Date.UTC(2027, 0, 20));
-  db.prepare('UPDATE scores SET best = 89 WHERE player = ? AND day = 20270119').run('b');
+  t.mock.method(Date, 'now', () => Date.UTC(2027, 0, 4));
+  db.prepare('UPDATE scores SET best = 89 WHERE player = ? AND day = 20270103').run('b');
   db.prepare('INSERT INTO ideas (player, text, ends) VALUES (?, ?, 0)').run(hash, 'Un défi');
   db.exec("INSERT INTO votes VALUES (1, 'b', 1)");
-  const honors = async () => (await worker.fetch(new Request('https://x.test/api/badges/20270120', { headers: { authorization: 'Bearer ' + tok } }), { DB, LIMIT: { limit: async () => ({ success: true }) } }, {})).json();
+  const honors = async () => (await worker.fetch(new Request('https://x.test/api/badges/20270104', { headers: { authorization: 'Bearer ' + tok } }), { DB, LIMIT: { limit: async () => ({ success: true }) } }, {})).json();
   assert.deepEqual(await honors(), { votes: 0, idea: 1, edge: 1, crown: true, wins: { essaim: 2 }, podium: {}, dominant: { essaim: 1 } });
-  const put = db.prepare("INSERT INTO scores (day, player, game, first, best, tries, time) VALUES (20270110, ?, 'golf', 0, ?, 1, 1)");
+  const put = db.prepare("INSERT INTO scores (day, player, game, first, best, tries, time) VALUES (20270101, ?, 'golf', 0, ?, 1, 1)");
   for (const [id, score] of [[hash, 100], ['b', 120], ['c', 110], ['d', 100]]) put.run(id, score);
   assert.equal((await honors()).podium.golf, undefined);
   put.run('e', 80);
   assert.equal((await honors()).podium.golf, 1); // troisième ex æquo
   for (const [best, expected] of [[149, undefined], [150, 1], [120, undefined]]) {
-    db.prepare('UPDATE scores SET best=? WHERE day=20270110 AND player=?').run(best, hash);
+    db.prepare('UPDATE scores SET best=? WHERE day=20270101 AND player=?').run(best, hash);
     assert.equal((await honors()).dominant.golf, expected);
   }
-  db.exec("UPDATE scores SET best=0 WHERE day=20270110 AND player IN ('b','c','d','e')");
+  db.exec("UPDATE scores SET best=0 WHERE day=20270101 AND player IN ('b','c','d','e')");
   assert.equal((await honors()).dominant.golf, undefined);
 
 });
 
 test('saison aux points : barème, pires journées effacées, finale double, égalités, prix', async () => {
-  const { bilan, couronne, prix, ptsOf, CASSE, garde } = await import('../public/points.js'), s = { ...seasonOf(20261221), mi: 20270104 }, jour = i => numDay(dayNum(20261221) + i);
+  const { bilan, couronne, prix, ptsOf, CASSE, garde } = await import('../public/points.js'), s = { ...seasonOf(20261221), mi: 20261227 }, jour = i => numDay(dayNum(20261221) + i);
   assert.deepEqual([ptsOf(1, 4), ptsOf(2, 4), ptsOf(3, 4), ptsOf(4, 4), ptsOf(9, 9), ptsOf(1, 1), ptsOf(1, 2, true), ptsOf(4, 4, true)], [5, 3, 2, 1, 1, 1, 10, 2]);
-  assert.deepEqual([...CASSE].sort(), Object.keys(GAMES).filter(g => GAMES[g].family === 'Casse-tête').sort()); assert.equal(garde(s), 25);
+  assert.deepEqual([...CASSE].sort(), Object.keys(GAMES).filter(g => GAMES[g].family === 'Casse-tête').sort()); assert.equal(garde(s), 12);
   const journee = (i, qui) => qui.map((player, k) => ({ day: jour(i), player, name: player, game: gameOf(jour(i)), rang: k + 1, n: qui.length })), tot = l => l.map(p => p.rang + p.player + p.n).join(' ');
-  // Ana gagne 30 jours : 25 comptent, dont la finale. Bob rate 5 jours et ne perd rien.
-  const plein = Array.from({ length: 30 }, (_, i) => journee(i, i < 5 ? ['ana'] : ['ana', 'bob'])).flat(); assert.equal(tot(bilan(plein, s)), '1ana130 2bob78');   // 24 x 5 + 10 ; 24 x 3 + 6
-  assert.equal(bilan(plein, s)[0].days.filter(d => !d.compte).length, 5); assert.equal(tot(bilan(plein, s, jour(4))), '1ana5 2bob0');
+  // Ana gagne 14 jours : 12 comptent, dont la finale. Bob rate 2 jours et ne perd rien.
+  const plein = Array.from({ length: 14 }, (_, i) => journee(i, i < 2 ? ['ana'] : ['ana', 'bob'])).flat(); assert.equal(tot(bilan(plein, s)), '1ana65 2bob39');   // 11 x 5 + 10 ; 11 x 3 + 6
+  assert.equal(bilan(plein, s)[0].days.filter(d => !d.compte).length, 2); assert.equal(tot(bilan(plein, s, jour(1))), '1ana2 2bob0');
   // Une semaine : la pire des 7 journées s'efface, le dimanche double. Rater un jour ne coûte rien.
   const w = seasonOf(20270125), sem = Array.from({ length: 7 }, (_, i) => (i ? ['ana', 'bob'] : ['ana']).map((player, k, l) => ({ day: numDay(dayNum(w.from) + i), player, name: player, game: 'golf', rang: k + 1, n: l.length }))).flat();
   assert.equal(tot(bilan(sem, w)), '1ana35 2bob21');   // 5 x 5 + 10 ; 5 x 3 + 6
@@ -345,9 +343,9 @@ test('saison aux points : barème, pires journées effacées, finale double, ég
   assert.equal(tot(bilan([...journee(0, ['ana', 'x', 'bob']), ...journee(1, ['x', 'bob', 'y', 'ana']), ...journee(2, ['y', 'z', 'x', 'bob'])], s)).split(' ').slice(0, 2).join(' '), '1x10 2y7');
   assert.deepEqual(couronne(bilan(journee(0, ['ana']), s)), []);   // seul de toute la saison : pas de couronne
   // Avant DEBUT : des victoires, rien ne s'efface
-  assert.equal(tot(bilan(plein, { ...s, no: 0 })), '1ana25 2bob0');
+  assert.equal(tot(bilan(plein, { ...s, no: 0 })), '1ana12 2bob0');
   // Prix : Bob dernier à la mi-saison, premier à la fin
-  const tour = [...Array(5).keys()].flatMap(i => journee(i, ['ana', 'cam', 'bob'])).concat([...Array(14).keys()].flatMap(i => journee(16 + i, ['bob', 'cam', 'ana']))), p = prix(tour, [{ player: 'cam', n: 3 }, { player: 'ana', n: 1 }], s);
+  const tour = [...Array(5).keys()].flatMap(i => journee(i, ['ana', 'cam', 'bob'])).concat([...Array(7).keys()].flatMap(i => journee(7 + i, ['bob', 'cam', 'ana']))), p = prix(tour, [{ player: 'cam', n: 3 }, { player: 'ana', n: 1 }], s);
   assert.deepEqual(p.map(x => [x.id, x.n, x.qui.map(q => q.player).join()]).slice(0, 2), [['entarte', 3, 'cam'], ['remontee', 2, 'bob']]); assert.equal(p[2].id, 'casse');
 });
 
