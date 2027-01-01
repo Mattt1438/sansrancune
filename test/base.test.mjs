@@ -31,7 +31,14 @@ test('jeux à l’essai : partie complète sans rien faire', async () => {
   const { rng, STEP } = await import('../public/core.js'), muet = new Proxy({}, { get: () => () => {} });
   for (const id of Object.keys(GAMES).filter(enEssai)) for (const seed of [1, 2, 3]) {
     let fin = 0, score = 0, t = 0; const env = { rng: rng(seed), base: seed, n: 0, fx: muet, snd: muet, vib() {}, pal: GAMES[id].pal, view: { x0: 0, y0: 0, x1: 400, y1: 720 }, score: n => { score = n; }, side() {}, end: d => { fin ||= d; } }, G = (await GAMES[id].load()).create(env);
-    const avant = JSON.stringify([G.g.balles, G.g.s]); G.down(...G.hint); assert.notEqual(JSON.stringify([G.g.balles, G.g.s]), avant, `${id} : premier toucher sans effet`);
+    const avant = JSON.stringify(G.g);
+    G.down(...G.hint);
+    assert.notEqual(JSON.stringify(G.g), avant, `${id} : premier toucher sans effet`);
+    if (id === 'bowling') {
+      const [x, y] = G.hint;
+      G.move(x, y - 145);
+      G.up(x, y - 145);
+    }
     while (!fin && t < 90) { G.update(STEP); t += STEP; } assert.ok(fin > 0.8 && fin < 2 && score > 0, `${id} : ${t.toFixed(0)} s, ${score}`);
   }
 });
@@ -68,6 +75,59 @@ test('Badaboum : rotation, annulation, cascade à la jonction des colonnes et de
   assert.equal(dernier.g.phase, 'fin'); assert.equal(dernier.g.s, g.s);
   dernier.down(...hint); dernier.up(...hint); avance(dernier, 1);
   assert.equal(dernier.g.s, g.s);
+});
+test('bowling : la croix annonce la déviation d’Octave, et attendre qu’elle parte laisse passer la boule', async () => {
+  const { create, FOUL, speedOf } = await GAMES.bowling.load();
+  const { rng, STEP } = await import('../public/core.js');
+  const muet = new Proxy({}, { get: () => () => {} });
+  const long = 147, avance = (jeu, seconds) => { for (let i = 0; i < Math.round(seconds / STEP); i++) jeu.update(STEP); };
+  const tir = (jeu, pente) => {
+    jeu.down(200, FOUL);
+    jeu.move(200 + pente * long, FOUL - long);
+    jeu.up(200 + pente * long, FOUL - long);
+  };
+  for (const graine of [41, 42, 43, 44, 45]) for (const bloqué of [true, false]) {
+    const jeu = create({ rng: rng(graine), fx: muet, snd: muet, vib() {}, pal: GAMES.bowling.pal, score() {}, side() {}, end() {} });
+    for (let i = 0; jeu.g.frame < 2 && i < 4; i++) {
+      assert.equal(jeu.danger(0, 615), false);
+      tir(jeu, 0);
+      avance(jeu, 3.57);
+    }
+    assert.equal(jeu.g.frame, 2);
+    const pente = Math.sign(jeu.g.pins[0].x - 200) * 0.20, attend = vu => {
+      for (let i = 0; jeu.danger(pente, speedOf(long)) !== vu; i++) { assert.ok(i < 5 / STEP, `graine ${graine} : Octave ne change jamais de position`); avance(jeu, STEP); }
+    };
+    attend(true);
+    if (!bloqué) attend(false);
+    avance(jeu, 0.05);
+    tir(jeu, pente);
+    avance(jeu, 0.5);
+    assert.equal(jeu.g.ball.swatAt != null, bloqué, `graine ${graine}`);
+    if (bloqué) assert.ok(Math.sign(pente) * jeu.g.ball.vx < 0);
+  }
+});
+test('bowling : doser bat lancer à fond, et deux strikes d’affilée paient plus que deux strikes', async () => {
+  const { create, FOUL } = await GAMES.bowling.load();
+  const { rng, STEP } = await import('../public/core.js');
+  const muet = new Proxy({}, { get: () => () => {} });
+  const partie = (graine, long) => {
+    let fin = false; const jeu = create({ rng: rng(graine), fx: muet, snd: muet, vib() {}, pal: GAMES.bowling.pal, score() {}, side() {}, end() { fin = true; } });
+    for (let t = 0; !fin && t < 90; t += STEP) {
+      const { g } = jeu;
+      if (g.phase === 'ready' && g.frame < 2) {   // avant l'arrivée d'Octave
+        const tete = g.pins.reduce((a, b) => a.y > b.y ? a : b), dx = (tete.x + (g.roll ? 0 : tete.x > 200 ? -12 : 12) - 200) * long / (FOUL - tete.y);
+        jeu.down(200, FOUL); jeu.up(200 + dx, FOUL - long);
+      }
+      jeu.update(STEP);
+    }
+    return jeu.g.results;
+  };
+  for (const graine of [1, 2, 3, 4, 5, 6]) {
+    const dosé = partie(graine, 142), fond = partie(graine, 260), somme = l => l.reduce((t, r) => t + r.points, 0);
+    assert.deepEqual(dosé.map(r => r.mark), ['×', '×'], `graine ${graine}`);
+    assert.ok(dosé[1].points > dosé[0].points, `graine ${graine} : ${dosé.map(r => r.points)}`);
+    assert.ok(somme(fond) < somme(dosé) * 0.8, `graine ${graine} : à fond ${somme(fond)}, dosé ${somme(dosé)}`);
+  }
 });
 // Mêmes couleurs que style.css : voile = 22 % de teinte, texte atténué = 88 % d'encre.
 test('palettes : textes lisibles (contraste 4,5)', () => {
@@ -212,9 +272,24 @@ test('couronne : le plus de points de la saison d’avant, lancement compris, sa
   const pl = db.prepare('INSERT INTO players (id, name) VALUES (?, ?)'), sc = db.prepare("INSERT INTO scores (day, player, game, first, best, tries, time) VALUES (?, ?, 'essaim', 1, ?, 1, 9)"); for (const [id, n] of [[hash, 'Ana'], ['b', 'Bob'], ['c', 'Cam']]) pl.run(id, n);
   const gagne = (day, qui) => { for (const p of [hash, 'b', 'c']) sc.run(day, p, p === qui ? 90 : 10); };
   gagne(20261221, 'b'); for (const [d, q] of [[20261225, hash], [20261226, 'c'], [20270118, 'c'], [20270119, hash], [20270120, 'b'], [20270121, 'b'], [20270122, 'c']]) gagne(d, q);
-  const vu = async d => { const r = await worker.fetch(new Request(`https://x.test/api/board/${d}`, { headers: { authorization: 'Bearer ' + tok } }), { DB, LIMIT: { limit: async () => ({ success: true }) } }, {}), j = await r.json(); assert.equal(r.status, 200, j.error); return [j.crown, j.race].map(l => l.map(w => w.name + w.n + (w.me ? '*' : '')).join(' ')); };
+  const get = async path => { const r = await worker.fetch(new Request(`https://x.test/api/${path}`, { headers: { authorization: 'Bearer ' + tok } }), { DB, LIMIT: { limit: async () => ({ success: true }) } }, {}), j = await r.json(); assert.equal(r.status, 200, j.error); return j; };
+  const vu = async d => { const { crown, race } = await get(`board/${d}`); return [crown, race].map(l => l.map(w => w.name + w.n + (w.me ? '*' : '')).join(' ')); };
   assert.deepEqual(await vu(20261222), ['', 'Bob5 Ana3* Cam2']); assert.deepEqual(await vu(20261226), ['', 'Ana8* Bob8 Cam4']); assert.deepEqual(await vu(20270119), ['', 'Cam14 Ana14* Bob13']);
   assert.deepEqual(await vu(20270120), ['Ana24*', '']); assert.deepEqual(await vu(20270122), ['Ana24*', 'Bob10 Ana6* Cam6']); assert.deepEqual(await vu(20270219), ['Bob13', '']);   // la finale du 19 janvier compte double
+  await t.test('sobriquets : chacun le sien selon ses journées finies de la saison, un titre à voler ne va qu’au premier', async () => {
+    const jours = [20270219, 20270220, 20270221, 20270222, 20270223, 20270224, 20270225], noms = ['Ana', 'Bob', 'Cam', 'Dan', 'Eve', 'Fay', 'Gus', 'Hal', 'Iva', 'Jo'];
+    const ids = [hash, 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'], titres = async d => Object.fromEntries((await get(`saison/${d}`)).rows.map(p => [p.name, p.sobriquet]));
+    ids.slice(3).forEach((id, i) => pl.run(id, noms[i + 3]));
+    const ajoute = db.prepare("INSERT INTO scores (day, player, game, first, best, tries, time) VALUES (?, ?, 'essaim', 1, ?, ?, ?)");
+    jours.forEach((d, k) => ids.forEach((id, i) => {
+      const nom = noms[i], premier = ['Ana', 'Ana', 'Ana', 'Dan', 'Iva', 'Ana', 'Ana'][k], dernier = k < 4 ? 'Eve' : 'Hal';
+      ajoute.run(d, id, nom === premier ? 90 : nom === 'Cam' ? 80 : nom === dernier ? 5 : 20 + i, nom === 'Bob' ? 12 : nom === 'Gus' || (nom === 'Iva' && k === 4) ? 1 : 2, nom === 'Jo' ? 900 : 9);
+    }));
+    for (const d of jours.slice(0, 3)) db.prepare("INSERT INTO tartes (day, victim, player) VALUES (?, 'f', 'b')").run(d);
+    assert.deepEqual(new Set(Object.values(await titres(jours[0]))), new Set([null]), 'premier jour de la saison');
+    assert.deepEqual(await titres(20270226), { Ana: 'Boss final', Bob: 'Try-harder', Cam: 'Médaille en chocolat', Dan: 'Coup de bol', Eve: 'Loser de tous les temps', Fay: 'Tête à tartes', Gus: 'Touriste', Hal: 'PNJ', Iva: 'Les doigts dans le nez', Jo: 'No-life' });
+    db.exec("DELETE FROM scores WHERE day >= 20270219; DELETE FROM tartes; DELETE FROM players WHERE id IN ('d','e','f','g','h','i','j')");
+  });
   t.mock.method(Date, 'now', () => Date.UTC(2027, 0, 20));
   db.prepare('UPDATE scores SET best = 89 WHERE player = ? AND day = 20270119').run('b');
   db.prepare('INSERT INTO ideas (player, text, ends) VALUES (?, ?, 0)').run(hash, 'Un défi');

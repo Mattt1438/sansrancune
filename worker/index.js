@@ -1,6 +1,6 @@
 // API de Sans rancune. Les fichiers du jeu sont servis directement par Cloudflare ; seul /api/* passe ici.
 import { GRIMACES, PROJECTILES } from '../public/grimaces.js';
-import { auxPoints, bilan, couronne, prix, ptsOf } from '../public/points.js';
+import { auxPoints, bilan, couronne, prix, ptsOf, sobriquets } from '../public/points.js';
 import { dayNum as jour, numDay, seasonOf } from '../public/saisons.js';
 import { allowed, beaten, publicKey, raw, remind, send } from './push.js';
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // sans I, O, 0, 1 : un code se dicte sans erreur
@@ -185,8 +185,16 @@ async function route(req, env, path, ctx) {
   // Classement de la saison en cours. `move` : places gagnées hier. `auj` : points de la journée en cours, provisoires.
   if ((m = /^GET \/saison\/(\d{8})$/.exec(key))) {
     if (!isDay(+m[1])) throw new Refus(400, 'Jour invalide.');
-    const day = +m[1], s = seasonOf(day), all = await rangs(q, s), hier = numDay(jour(day) - 1), list = bilan(all, s, hier), avant = new Map(bilan(all, s, numDay(jour(day) - 2)).filter(p => p.jours).map(p => [p.player, p.rang])), auj = new Map(all.filter(r => r.day === day).map(r => [r.player, auxPoints(s) ? ptsOf(r.rang, r.n, day === s.to) : +(r.rang === 1 && r.n > 1)]));
-    return { rows: list.slice(0, 100).map(p => ({ name: p.name, grimace: p.grimace, me: p.player === me, rang: p.rang, n: p.n, wins: p.wins, jours: p.jours, move: avant.has(p.player) ? avant.get(p.player) - p.rang : 0, auj: auj.get(p.player) ?? null })), mine: list.find(p => p.player === me)?.days ?? [] };
+    const day = +m[1], s = seasonOf(day), hier = numDay(jour(day) - 1);
+    const [all, honors] = await Promise.all([rangs(q, s), q(`SELECT r.player, count(*) AS jours, sum(s.tries) AS tries, sum(s.time) AS time, sum(s.tries = 1) AS visits,
+      sum(r.n > 1 AND r.rang = 1) AS wins, sum(r.n > 1 AND r.rang = 1 AND s.tries = 1) AS easy,
+      sum(r.n > 2 AND r.rang = 2) AS seconds, sum(r.n > 1 AND r.rang = r.n) AS lasts,
+      (SELECT count(*) FROM tartes t WHERE t.victim = r.player AND t.day >= ?1 AND t.day < ?2) AS tartes
+      FROM rangs r JOIN scores s ON s.day = r.day AND s.player = r.player
+      WHERE r.day >= ?1 AND r.day < ?2 GROUP BY r.player`, s.from, day).all()]);
+    const titles = sobriquets(honors.results);
+    const list = bilan(all, s, hier), avant = new Map(bilan(all, s, numDay(jour(day) - 2)).filter(p => p.jours).map(p => [p.player, p.rang])), auj = new Map(all.filter(r => r.day === day).map(r => [r.player, auxPoints(s) ? ptsOf(r.rang, r.n, day === s.to) : +(r.rang === 1 && r.n > 1)]));
+    return { rows: list.slice(0, 100).map(p => ({ name: p.name, grimace: p.grimace, me: p.player === me, rang: p.rang, n: p.n, wins: p.wins, jours: p.jours, move: avant.has(p.player) ? avant.get(p.player) - p.rang : 0, auj: auj.get(p.player) ?? null, sobriquet: titles.get(p.player) ?? null })), mine: list.find(p => p.player === me)?.days ?? [] };
   }
   // Boîte à idées. La règle du vote est dans la vue `idees`. ponytail: 50 idées au plus, paginer au-delà.
   if (key === 'GET /ideas') {

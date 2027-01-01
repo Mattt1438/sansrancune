@@ -86,7 +86,7 @@ export function create(env) {
 - `down/move/up` : dans un jeu de tape, `up` arrive quand le dernier doigt se lève ; Espace maintenu vaut un doigt au centre. Facultatif : `cancel()`, appelé à la place de `up` quand le téléphone reprend le geste ou à la pause (à fournir pour tout jeu où lâcher joue un coup).
 - Jeux de tape à deux pouces, facultatif : `lift(x, y)`, quand un doigt se lève et qu'un autre reste posé ; `keyUp(k)`, quand une touche est relâchée.
 - L'objet retourné expose aussi `g`, l'état lisible par les robots de test.
-- Facultatif sur l'objet retourné : `hint: [x, y]`, l'endroit où la main de départ montre le geste (elle ne doit rien cacher), et `key(k)`, qui joue une touche du clavier (`'1'`, `'ArrowLeft'`…) et renvoie `true` si elle sert. Les jeux `glisse` reçoivent déjà les flèches comme un doigt virtuel ; Espace tape au centre.
+- Facultatif sur l'objet retourné : `hint: [x, y]`, l'endroit où la main de départ montre le geste (elle ne doit rien cacher), et `key(k)`, qui joue une touche du clavier (`'1'`, `'ArrowLeft'`…) et renvoie `true` si elle sert. Les jeux `glisse` reçoivent les flèches comme un doigt virtuel. `keyboardStart: [x, y]` permet de choisir son point de départ. Espace tape au centre.
 - L'écran de jeu n'est jamais plus large que 3:4. La consigne n'apparaît qu'au premier essai ; ensuite un jeu de tape démarre tout de suite, sans attendre un toucher.
 - `direct: true` dans le catalogue : le premier toucher joue déjà le coup.
 - `create` et `update` ne touchent jamais au DOM : ils tournent aussi dans Node. Créer les `sprite()` à la première image.
@@ -118,6 +118,13 @@ Et pour le joueur : le premier geste montré par la main doit réussir ; une fau
 - **Un obstacle se mesure là où il est.** Sur la partie entière, le volet semblait inutile. Sur ses seules piles, l'ignorer coûte 25 %.
 - **Vingt parties avant de conclure.** Avec six, un coup de chance sur la dernière pile doublait le score du débutant.
 - **Taille des cibles** : au moins 40 px de large sur le terrain virtuel. La simulation peut garder son échelle et le dessin l'agrandir.
+
+### Leçons du bowling
+
+- **Une force sans excès possible est un geste décoratif.** Lancer à fond était toujours le meilleur choix. Une zone idéale, visible sur la jauge, rend le dosage utile : à fond, on perd plus d'un tiers.
+- **Un obstacle au rythme fixe se contourne en comptant.** Mesurer des robots qui attendent un délai fixe sans regarder. Tirer le rythme d'avance, avec la graine du jour.
+- **Prévenir avant le point de non-retour.** Compter le trajet de la boule et 0,25 s de réaction, sinon le joueur est puni pour ce qu'il ne pouvait pas voir.
+- **Un pointillé qui va jusqu'à la cible joue à la place du joueur.** Complet à la première manche, plus court ensuite.
 
 ## Tester
 

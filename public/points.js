@@ -30,3 +30,23 @@ export function prix(rows, tartes, s) {
   return [max('entarte', p => tartes.find(t => t.player === p.player)?.n || 0), max('remontee', p => demi.has(p.player) ? demi.get(p.player) - p.rang : 0),
     max('casse', p => p.days.reduce((t, d) => t + (CASSE.includes(d.game) ? d.pts : 0), 0))].filter(p => p.qui.length);
 }
+
+// Sobriquets, pour taquiner : comptés sur les journées finies de la saison, remis à zéro à la suivante. Le premier mérité de la liste s'affiche.
+// `top` : seulement à qui en a le plus (partagé si égalité), donc ça se vole. Sinon, à tous ceux qui atteignent `min`.
+export const SOBRIQUETS = [
+  { name: 'Loser de tous les temps', goal: 'Le plus de dernières places, dès 3', de: 'lasts', min: 3, top: true },
+  { name: 'Try-harder', goal: 'Le plus d’essais, dès 50', de: 'tries', min: 50, top: true },
+  { name: 'Boss final', goal: 'Le plus de victoires, dès 3', de: 'wins', min: 3, top: true },
+  { name: 'Tête à tartes', goal: 'Le plus de projectiles reçus, dès 3', de: 'tartes', min: 3, top: true },
+  { name: 'No-life', goal: 'Le plus de temps de jeu, dès 1 heure', de: 'time', min: 3600, top: true },
+  { name: 'Médaille en chocolat', goal: 'Le plus de deuxièmes places, dès 3', de: 'seconds', min: 3, top: true },
+  { name: 'Les doigts dans le nez', goal: 'Gagner une journée en un seul essai', de: 'easy', min: 1 },
+  { name: 'Coup de bol', goal: 'Gagner une journée, sans plus', de: 'wins', min: 1 },
+  { name: 'Touriste', goal: 'Faire un seul essai, 5 journées', de: 'visits', min: 5 },
+  { name: 'PNJ', goal: '3 journées et rien à signaler', de: 'jours', min: 3 },
+];
+// list : une ligne par joueur { player, lasts, tries… }. Rend le nom du sobriquet de chaque joueur, ou null.
+export function sobriquets(list) {
+  const seuil = SOBRIQUETS.map(s => s.top ? Math.max(s.min, ...list.map(h => h[s.de])) : s.min);
+  return new Map(list.map(h => [h.player, SOBRIQUETS.find((s, i) => h[s.de] >= seuil[i])?.name ?? null]));
+}
