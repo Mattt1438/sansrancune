@@ -62,6 +62,18 @@ try {
     const started = "!!window.__orbis.run?.game && !document.querySelector('#stage').hidden && document.querySelector('#home').hidden";
     for (let i = 0; i < 50 && !await run(started); i++) await new Promise(r => setTimeout(r, 100));
     if (!await run(started)) throw new Error('Le bouton Jouer ne lance pas la partie');
+    // Du jeu au résultat : une valeur vide passée à la fenêtre s'y affiche en toutes lettres (« null »).
+    const finir = async (cas, badge) => {
+      await run("if (!__orbis.run.on) __orbis.begin(); document.querySelector('#pause').click(); [...document.querySelectorAll('#dlg button')].find(b => b.textContent === 'Abandonner').click()");
+      const vu = await run("({ texte: document.querySelector('#dlg').innerText, badge: !!document.querySelector('#dlg .newBadges') })");
+      if (!vu.texte.includes('Rejouer') || vu.badge !== badge || /null|undefined|NaN|\[object/.test(vu.texte)) throw new Error(`Résultat incorrect, ${cas} (badge : ${vu.badge})\n${vu.texte}`);
+      if (process.argv.includes('--out')) await shot('resultat ' + cas);
+    };
+    await finir('premier essai', true);
+    // La fermeture de la fenêtre est signalée après coup : sans l'attendre, elle viserait la partie suivante, déjà finie.
+    const relancer = action => run(`(async () => { const ferme = new Promise(ok => document.querySelector('#dlg').addEventListener('close', ok, { once: true })); await ${action}; await ferme; while (!__orbis.run?.game) await new Promise(ok => setTimeout(ok, 20)); })()`);
+    await relancer("[...document.querySelectorAll('#dlg button')].find(b => b.textContent === 'Rejouer').click()"); await finir('essai sans badge', false);
+    await relancer('__orbis.start(undefined, undefined, true)'); await finir('entraînement', false);
   }
   else if (id === 'accueil') { await new Promise(r => setTimeout(r, 800)); await shot('accueil'); }
   else {
