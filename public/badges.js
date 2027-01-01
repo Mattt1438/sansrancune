@@ -1,4 +1,4 @@
-import { dayNum, seasonOf } from './saisons.js';
+import { dayNum } from './saisons.js';
 
 // Deux paliers de record et un geste propre à chaque jeu du calendrier.
 export const challenges = {
@@ -66,21 +66,20 @@ export function achievements(s, game) {
 
 export function collection(s) {
   const groups = Object.fromEntries(Object.keys(challenges).map(id => [id, achievements(s, id)]));
-  let previous, streak = 0, longest = 0, tries = 0, explored = 0;
-  const seasons = new Map();
+  let previous, streak = 0, longest = 0, tries = 0;
+  const explored = new Set();
   for (const d of Object.keys(s.days).sort()) {
     const r = s.days[d];
     if (!Object.hasOwn(challenges, r.game) || +d < 20261221) continue;
     tries += r.tries;
-    const n = dayNum(+d), season = seasonOf(+d);
+    const n = dayNum(+d);
     streak = previous === n - 1 ? streak + 1 : 1;
     longest = Math.max(longest, streak); previous = n;
-    if (!seasons.has(season.no)) seasons.set(season.no, new Set());
-    explored = Math.max(explored, seasons.get(season.no).add(r.game).size);
+    explored.add(r.game);
   }
   const h = s.honors || {};
   groups.global = [
-    badge('Explorateur', 'Jouer aux 30 jeux d’une saison', explored, 30, 'or'),
+    badge('Explorateur', 'Jouer à 30 jeux du jour différents', explored.size, 30, 'or'),
     badge('Fidèle', 'Jouer 7 jours de suite', longest, 7, 'argent'),
     badge('Irréductible', 'Jouer 30 jours de suite', longest, 30, 'diamant'),
     badge('Roi de la saison', 'Remporter une saison', !!h.crown, 1, 'diamant'),

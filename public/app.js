@@ -4,14 +4,14 @@ import { GAMES, SEASONS, gameOf, seasonOf, enEssai, seedOf, dayNum, numDay } fro
 import { AIDE } from './aide.js';
 import { GRIMACES, PROJECTILES } from './grimaces.js';
 import { grimace, frappe, projectile, combi, CHOC } from './narguer.js';
-import { BAREME, JOUE, OUBLI, SOBRIQUETS, auxPoints, garde } from './points.js';
+import { BAREME, JOUE, SOBRIQUETS, auxPoints, garde, oubli } from './points.js';
 import { load, save, record, ever, place, today, clock } from './store.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const S = load(); Snd.muted = S.muted;
 const persist = () => save(S);
-const VERSION = '38';
+const VERSION = '39';
 const TAB = Math.random();               // distingue les onglets ouverts en même temps
 let day = today(), game = GAMES[gameOf(day)], boardDay = day, vue = 'jour', records = false;   // vue : jour, saison ou records
 const val = (n, g = game) => nf(n) + (g.unit ? ' ' + g.unit : '');   // espace insécable
@@ -214,9 +214,9 @@ const sobriquets = () => sheet(el('h2', { textContent: 'Les sobriquets', tabInde
   el('ul', { className: 'how' }, ...SOBRIQUETS.map(s => el('li', {}, el('b', { textContent: s.name }), s.goal))), btn('Compris', close));
 // L'aide : le barème, puis mes journées une par une, pour que chacun puisse refaire l'addition.
 function aide() {
-  const s = seasonOf(day), li = (a, b) => el('li', {}, el('b', { textContent: a }), b), sum = mine.reduce((t, d) => t + (d.compte ? d.pts : 0), 0);
+  const s = seasonOf(day), rate = oubli(s), li = (a, b) => el('li', {}, el('b', { textContent: a }), b), sum = mine.reduce((t, d) => t + (d.compte ? d.pts : 0), 0);
   const regles = [el('ul', { className: 'bareme' }, ...[...BAREME, JOUE].map((n, i) => el('li', {}, el('b', { textContent: n }), ['1er', '2e', '3e', 'Les autres'][i]))),
-    el('ul', { className: 'how' }, li('Chaque journée rapporte', 'Ta place au classement du jour donne tes points. Si personne d’autre ne joue, tu en as 1.'), li('Même score, même place', 'Depuis le 29 décembre, les ex æquo gagnent les mêmes points. Deux premiers gagnent chacun une victoire et le suivant est troisième.'), li(`Tes ${OUBLI} pires journées s’effacent`, `Seules tes ${garde(s)} meilleures comptent. Une journée ratée vaut 0, donc tu peux t’absenter ${OUBLI} jours sans rien perdre.`),
+    el('ul', { className: 'how' }, li('Chaque journée rapporte', 'Ta place au classement du jour donne tes points. Si personne d’autre ne joue, tu en as 1.'), li('Même score, même place', 'Depuis le 29 décembre, les ex æquo gagnent les mêmes points. Deux premiers gagnent chacun une victoire et le suivant est troisième.'), li(rate > 1 ? `Tes ${rate} pires journées s’effacent` : 'Ta pire journée s’efface', `Seules tes ${garde(s)} meilleures comptent. Une journée ratée vaut 0, donc tu peux t’absenter ${rate} jour${rate > 1 ? 's' : ''} sans rien perdre.`),
       li('La finale compte double', `Le dernier jour de la saison : ${[...BAREME, JOUE].map(n => n * 2).join(', ')} points.`), li('Le plus de points gagne la couronne', 'À égalité, le plus de victoires l’emporte. Encore à égalité, elle se partage.'), li('Trois autres prix', 'Le plus de projectiles reçus, le plus de places gagnées depuis la mi-saison, et le plus de points aux casse-têtes.'))];
   const moi = mine.length ? [el('details', { className: 'addition' }, el('summary', {}, 'Ton addition', el('b', { textContent: unit(sum, s) })), el('ul', { className: 'compte' }, ...mine.map(d => el('li', { className: d.compte ? '' : 'non' }, `${shortOf(d.day)}, ${GAMES[d.game]?.name || d.game} : ${d.n > 1 ? `${d.rang}${d.rang > 1 ? 'e' : 'er'} sur ${d.n}` : 'personne d’autre'}${d.day === s.to ? ', finale' : ''}`, el('b', { textContent: `+${d.pts}` }))), el('li', { className: 'total' }, 'Total', el('b', { textContent: unit(sum, s) }))),
     mine.some(d => !d.compte) ? el('p', { className: 'note', textContent: 'Les journées barrées sont tes moins bonnes : elles ne comptent pas.' }) : '')] : [];
@@ -388,6 +388,7 @@ function welcome() {
 /* ---------- Quoi de neuf : montré une fois à chaque joueur après une mise à jour ---------- */
 // Une ligne par nouveauté, la plus récente en haut : [VERSION qui l'apporte, titre, explication]. Qui a sauté des versions voit tout ce qu'il a manqué.
 const NEWS = [
+  [39, 'Une saison par semaine', 'La saison 1 se joue jusqu’au 19 janvier, comme prévu. Ensuite, une nouvelle couronne chaque semaine, du lundi au dimanche. Ta pire journée s’efface, et le dimanche compte double. Pour commencer, une saison éclair du 20 au 24 janvier.'],
   [38, 'Bowling et sobriquets', 'Dose ton lancer, trace des courbes et évite Octave sur sa planche, dans S’entraîner. Au classement de la saison, tes exploits et tes ratés te valent un sobriquet. Touche-le pour voir la liste.'],
   [35, 'La saison sur l’accueil', 'Retrouve le trio de tête, tes points et ton écart avec la première place. Touche le podium pour voir toute la saison.'],
   [33, 'Vote accéléré', 'Le vote peut se terminer dès que tout le monde a voté.'],
