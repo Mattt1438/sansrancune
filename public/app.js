@@ -720,7 +720,7 @@ const keys = new Set(); let vf = null;
 function steer(r, dt) {
   const x = keys.has('ArrowRight') - keys.has('ArrowLeft'), y = keys.has('ArrowDown') - keys.has('ArrowUp');
   if (!x && !y) { if (vf) { r.game.up?.(...vf); vf = null; } return; }
-  if (!vf) { vf = [W / 2, H * 0.6]; r.game.down?.(...vf); }
+  if (!vf) { vf = [...(r.game.keyboardStart || [W / 2, H * 0.6])]; r.game.down?.(...vf); }
   vf[0] += x * 340 * dt; vf[1] += y * 340 * dt; r.game.move?.(...vf);
 }
 const pt = e => [(e.clientX - view.left - view.ox) / view.sc, (e.clientY - view.oy) / view.sc];

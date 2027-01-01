@@ -281,5 +281,5 @@ export function create(env) {
     }
     if (g.call) label(c, g.call, CENTER, 373, 30, pal.accent);
   }
-  return { g, hint: [CENTER, FOUL + 32], down, move, up, cancel: () => { g.aim = null; }, update, draw };
+  return { g, hint: [CENTER, FOUL + 32], keyboardStart: [CENTER, FOUL], down, move, up, cancel: () => { g.aim = null; }, update, draw };
 }
