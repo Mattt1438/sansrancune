@@ -11,7 +11,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const S = load(); Snd.muted = S.muted;
 const persist = () => save(S);
-const VERSION = '33';
+const VERSION = '34';
 const TAB = Math.random();               // distingue les onglets ouverts en même temps
 let day = today(), game = GAMES[gameOf(day)], boardDay = day, vue = 'jour', records = false;   // vue : jour, saison ou records
 const val = (n, g = game) => nf(n) + (g.unit ? ' ' + g.unit : '');   // espace insécable
@@ -294,7 +294,6 @@ function victories(list) {
   $('week').replaceChildren(el('b', { textContent: 'Victoires depuis lundi' }),
     ...weekly.map(v => el('p', {}, el('span', { textContent: v.name + (v.me ? ' (toi)' : '') }), el('b', { textContent: v.week }))),
     el('small', { textContent: weekly.length ? 'Seules les journées terminées comptent.' : 'Aucune victoire cette semaine.' }));
-  const w = list.find(v => v.last === numDay(dayNum(day) - 1));
   const hier = list.filter(v => v.last === numDay(dayNum(day) - 1)), w = hier[0];
   const titre = hier.length > 1 ? `Hier, 1ers ex æquo · ${hier.map(v => v.me ? 'toi' : v.name).join(' et ')}` : w?.me ? 'Tu as gagné hier' : `${w?.name} a gagné hier`;
   $('wins').hidden = !list.length;
