@@ -64,7 +64,7 @@ Un test a du sens s'il échoue quand un joueur verrait un problème, et seulemen
 - **Nommer la panne d'abord** : « si ça casse, le joueur voit… ». Pas de panne à nommer, pas de test. Le nom du test dit le comportement attendu.
 - **Le voir échouer** : sur l'ancien code pour un bug, en cassant exprès la ligne testée pour une nouveauté. Un test jamais vu rouge ne prouve rien. Dire dans la PR comment il a échoué.
 - **Bug corrigé = un test qui le reproduit**, par le même chemin que le joueur.
-- **Tester le cas ordinaire et le cas vide**, pas seulement le cas réussi : aucun badge, aucun rival, hors ligne, entraînement. Le « null » de la v35 s'affichait à presque chaque partie : seul le calcul des badges était testé, jamais l'écran.
+- **Tester le cas ordinaire et le cas vide**, pas seulement le cas réussi : aucun badge, aucun rival, hors ligne, entraînement. Un « null » s'est affiché à presque chaque partie, de l'arrivée des badges à la v35 : seul le calcul des badges était testé, jamais l'écran.
 - **Au bon endroit** : une règle ou un calcul par sa fonction, le serveur par l'API, un écran dans le navigateur (`demarrage` dans `test/voir.mjs`). Tout écran modifié se parcourt et se regarde en capture avant la PR.
 - **Vérifier le résultat, pas le code** : ne pas recopier le calcul dans le test, ni chercher un mot dans la source, sauf pour ce qui ne se vérifie pas autrement (fichiers en cache).
 - **Pas de test pour** un texte, une couleur ou un réglage qu'on changera exprès, ni pour une migration de clôture, qui ne sert qu'une fois : l'essayer avec `--local`, puis le dire dans la PR.
