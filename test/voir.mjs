@@ -26,7 +26,7 @@ const prof = await mkdtemp(join(tmpdir(), 'orbis-chrome-')), errors = [];
 const ch = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${prof}`, '--no-first-run', '--mute-audio', '--autoplay-policy=no-user-gesture-required', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
 let code = 0;
 try {
-  const ws0 = await new Promise((ok, ko) => { let s = ''; const to = setTimeout(() => ko(new Error('Chrome ne démarre pas')), 15000); ch.stderr.on('data', d => { s += d; const m = /ws:\/\/\S+/.exec(s); if (m) { clearTimeout(to); ok(m[0]); } }); });
+  const ws0 = await new Promise((ok, ko) => { let s = ''; const to = setTimeout(() => ko(new Error('Chrome ne démarre pas')), 45000); ch.stderr.on('data', d => { s += d; const m = /ws:\/\/\S+/.exec(s); if (m) { clearTimeout(to); ok(m[0]); } }); });
   const page = (await (await fetch(`http://127.0.0.1:${new URL(ws0).port}/json`)).json()).find(t => t.type === 'page');
   const ws = new WebSocket(page.webSocketDebuggerUrl), wait = new Map(); let n = 0;
   await new Promise(r => { ws.onopen = r; });

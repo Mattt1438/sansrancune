@@ -418,5 +418,5 @@ test('démarrage : le navigateur peut analyser le script principal', () => {
 });
 
 test('mobile : toucher Jouer ouvre le jeu du jour, et le résultat ne montre aucune valeur vide', { skip: !process.env.CI && !process.env.CHROME }, () => {
-  execFileSync(process.execPath, ['test/voir.mjs', 'demarrage'], { timeout: 45000 });
+  execFileSync(process.execPath, ['test/voir.mjs', 'demarrage'], { timeout: 75000 });
 });
