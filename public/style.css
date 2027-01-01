@@ -29,7 +29,6 @@ header{display:flex;gap:8px;align-items:center;position:relative;z-index:1}
 #wins{position:relative;z-index:1;align-self:center;max-width:100%;min-height:44px;margin-top:10px;padding:6px 18px;border-radius:18px;background:var(--veil);font-size:14px;line-height:1.35;color:var(--dim)}
 #wins>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #wins b{color:var(--ink);font-weight:800;font-size:16px}
-#wins:not([hidden])+.hero{margin-top:0}
 .hero{flex:1 1 0;min-height:0;display:flex;flex-direction:column;margin-top:-26px;text-align:center}
 #planet{display:block;flex:1 1 0;min-height:0;width:100%;object-fit:contain}
 #date{margin:0 0 2px;font-weight:700;color:var(--dim)}
@@ -58,8 +57,6 @@ h1{margin:0;font-size:clamp(28px,min(11.4vw,6.6dvh),54px);line-height:1;text-wra
 #rows .me .nm::after{content:"toi";margin-left:8px;padding:2px 8px;border-radius:9px;background:var(--ink);color:var(--bg);font-size:12px}
 #rows .bs{font-weight:800;font-size:20px;font-variant-numeric:tabular-nums}
 #rows .dt{grid-column:2/4;font-size:13.5px;color:var(--dim);font-variant-numeric:tabular-nums}
-#week{margin-bottom:16px;padding:12px 16px;border-radius:16px;background:var(--veil)}
-#week p{display:flex;justify-content:space-between;gap:8px;margin:6px 0 0;overflow-wrap:anywhere}
 #boardMsg{margin:10px 4px 16px;text-align:center;color:var(--dim);font-size:15px;text-wrap:balance}
 #boardMsg:empty{margin:0 0 14px}
 
@@ -251,3 +248,24 @@ dialog .err{color:var(--ink);font-weight:800;min-height:1.4em;margin:-4px auto 0
 #pendingVotes{position:relative;z-index:1;align-self:center;min-height:44px;margin-top:6px;padding:0 18px;border-radius:24px;background:var(--accent);color:var(--on);font-weight:800;font-size:15px}
 #pendingVotes:not([hidden])~.hero{margin-top:0}
 .ask .seg button{padding:0 3px;font-size:14px}
+
+#podium{position:relative;z-index:1;margin-top:8px;padding:7px 10px;border-radius:18px;background:var(--veil);font-size:14px;line-height:1.25}
+#podium:not([hidden])+.hero{margin-top:0}
+#podium:not([hidden])+.hero #season{display:none}
+.leaders{display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;gap:4px;margin:5px 0}
+.leaders>span{padding:4px 0;border-radius:11px;background:var(--veil)}
+.leaders .mine{background:var(--accent);color:var(--on)}
+.leaders span span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.leaders strong{font-size:16px}
+#podium small{font-size:13px}
+dialog #wins{width:100%;margin:0 0 12px}
+@media(max-height:700px){
+  #podium{font-size:12px;padding:4px;margin-top:4px}
+  .leaders{margin:2px 0}
+  .leaders strong{font-size:13px}
+  #home:has(#podium:not([hidden])){padding:calc(env(safe-area-inset-top) + 6px) 12px calc(env(safe-area-inset-bottom) + 12px)}
+  #home .btn{min-height:48px}
+  #home #rule,#home #record{font-size:14px;margin:4px auto 8px}
+  #home #stats,#home .foot{margin-top:12px}
+  #home h1{font-size:26px}
+}
