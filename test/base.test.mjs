@@ -1,5 +1,6 @@
 // node --test test/            (calendrier et sauvegarde)
 // API=http://localhost:8787 node --test test/   (ajoute l'API, avec `wrangler dev` lancé)
+import { execFileSync } from 'node:child_process';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -447,4 +448,8 @@ test('migration 0017 : seule l’idée acceptée des badges passe à faite', () 
   assert.equal(apply(), 0);
   assert.deepEqual(db.prepare('SELECT statut FROM idees ORDER BY id').all().map(r => r.statut), ['faite', 'acceptee']);
   db.close();
+});
+
+test('démarrage : le navigateur peut analyser le script principal', () => {
+  execFileSync(process.execPath, ['--check', 'public/app.js']);
 });
