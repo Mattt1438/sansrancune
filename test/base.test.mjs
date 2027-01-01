@@ -76,35 +76,50 @@ test('Badaboum : rotation, annulation, cascade à la jonction des colonnes et de
   dernier.down(...hint); dernier.up(...hint); avance(dernier, 1);
   assert.equal(dernier.g.s, g.s);
 });
-test('bowling : la croix annonce la déviation d’Octave, et attendre qu’elle parte laisse passer la boule', async () => {
-  const { create, FOUL, speedOf } = await GAMES.bowling.load();
-  const { rng, STEP } = await import('../public/core.js');
-  const muet = new Proxy({}, { get: () => () => {} });
-  const long = 147, avance = (jeu, seconds) => { for (let i = 0; i < Math.round(seconds / STEP); i++) jeu.update(STEP); };
-  const tir = (jeu, pente) => {
-    jeu.down(200, FOUL);
-    jeu.move(200 + pente * long, FOUL - long);
-    jeu.up(200 + pente * long, FOUL - long);
+// Une partie de bowling menée jusqu'à la manche voulue. `tir` : un glissé de 147 px, avec un ventre en px s'il est courbe.
+async function bowling() {
+  const { create } = await GAMES.bowling.load(), { rng, STEP } = await import('../public/core.js'), muet = new Proxy({}, { get: () => () => {} });
+  const avance = (jeu, seconds) => { for (let i = 0; i < Math.round(seconds / STEP); i++) jeu.update(STEP); };
+  const tir = (jeu, pente, ventre = 0) => {
+    const point = u => [200 + pente * 147 * u + 4 * ventre * u * (1 - u), 590 - 147 * u];
+    jeu.down(200, 590); for (let i = 1; i <= 10; i++) jeu.move(...point(i / 10)); jeu.up(...point(1));
   };
-  for (const graine of [41, 42, 43, 44, 45]) for (const bloqué of [true, false]) {
-    const jeu = create({ rng: rng(graine), fx: muet, snd: muet, vib() {}, pal: GAMES.bowling.pal, score() {}, side() {}, end() {} });
-    for (let i = 0; jeu.g.frame < 2 && i < 4; i++) {
-      assert.equal(jeu.danger(0, 615), false);
-      tir(jeu, 0);
-      avance(jeu, 3.57);
-    }
-    assert.equal(jeu.g.frame, 2);
-    const pente = Math.sign(jeu.g.pins[0].x - 200) * 0.20, attend = vu => {
-      for (let i = 0; jeu.danger(pente, speedOf(long)) !== vu; i++) { assert.ok(i < 5 / STEP, `graine ${graine} : Octave ne change jamais de position`); avance(jeu, STEP); }
-    };
-    attend(true);
-    if (!bloqué) attend(false);
-    avance(jeu, 0.05);
+  const jeu = (graine, manche) => {
+    const j = create({ rng: rng(graine), fx: muet, snd: muet, vib() {}, pal: GAMES.bowling.pal, score() {}, side() {}, end() {} });
+    for (let i = 0; j.g.frame < manche && i < 8; i++) { tir(j, 0); avance(j, 3.57); }
+    assert.equal(j.g.frame, manche); return j;
+  };
+  return { jeu, avance, tir };
+}
+test('bowling : Octave dévie la boule s’il est sur sa route, et la même passe quand il s’écarte', async () => {
+  const { jeu: ouvre, avance, tir } = await bowling();
+  for (const graine of [41, 42, 43, 44, 45]) for (const obstacle of ['octave', '']) {
+    const jeu = ouvre(graine, 1), pente = (jeu.g.pins[0].x - 200) / 280;
+    for (let i = 0; jeu.danger({ slope: pente, bend: 0, speed: 507 }) !== obstacle; i++) { assert.ok(i < 1200, `graine ${graine} : Octave ne change jamais de place`); avance(jeu, 1 / 120); }
+    avance(jeu, 1 / 120);
     tir(jeu, pente);
-    avance(jeu, 0.5);
-    assert.equal(jeu.g.ball.swatAt != null, bloqué, `graine ${graine}`);
-    if (bloqué) assert.ok(Math.sign(pente) * jeu.g.ball.vx < 0);
+    avance(jeu, 0.6);
+    assert.equal(jeu.g.ball.swatAt != null, obstacle === 'octave', `graine ${graine}`);
   }
+});
+test('bowling : tout droit, la boule cogne le seau ; en traçant une courbe, elle le contourne et atteint les quilles', async () => {
+  const { jeu: ouvre, avance, tir } = await bowling();
+  for (const graine of [41, 42, 43, 44, 45, 46]) for (const ventre of [0, 30, -30]) {
+    const jeu = ouvre(graine, 2), pente = (jeu.g.pins[0].x - 200) / 280;
+    tir(jeu, pente, ventre);
+    avance(jeu, 1);
+    assert.equal(!!jeu.g.ball.splash, !ventre, `graine ${graine}, ventre ${ventre}`);
+    if (ventre) assert.ok(jeu.g.pins.filter(p => p.fallen).length >= 5, `graine ${graine}, ventre ${ventre} : ${jeu.g.pins.filter(p => p.fallen).length} quilles`);
+  }
+});
+test('bowling : ajuster sa visée de côté au bout du glissé fait pivoter le tir sans le courber', async () => {
+  const { jeu: ouvre } = await bowling(), jeu = ouvre(41, 0);
+  jeu.down(200, 590);
+  for (let y = 580; y >= 448; y -= 6) jeu.move(200, y);
+  for (let x = 201; x <= 225; x++) jeu.move(x, 448);
+  const { slope, bend } = jeu.shot(225, 448);
+  assert.ok(Math.abs(bend) < 0.001);
+  assert.ok(Math.abs(slope - 25 / 142) < 0.001);
 });
 test('bowling : doser bat lancer à fond, et deux strikes d’affilée paient plus que deux strikes', async () => {
   const { create, FOUL } = await GAMES.bowling.load();
@@ -114,7 +129,7 @@ test('bowling : doser bat lancer à fond, et deux strikes d’affilée paient pl
     let fin = false; const jeu = create({ rng: rng(graine), fx: muet, snd: muet, vib() {}, pal: GAMES.bowling.pal, score() {}, side() {}, end() { fin = true; } });
     for (let t = 0; !fin && t < 90; t += STEP) {
       const { g } = jeu;
-      if (g.phase === 'ready' && g.frame < 2) {   // avant l'arrivée d'Octave
+      if (g.phase === 'ready' && g.frame < 2 && (g.frame < 1 || !jeu.danger({ slope: (g.pins[0].x - 200) / 280, bend: 0, speed: 615 }) && !jeu.danger({ slope: (g.pins[0].x - 200) / 280, bend: 0, speed: 499 }))) {   // quand Octave laisse passer
         const tete = g.pins.reduce((a, b) => a.y > b.y ? a : b), dx = (tete.x + (g.roll ? 0 : tete.x > 200 ? -12 : 12) - 200) * long / (FOUL - tete.y);
         jeu.down(200, FOUL); jeu.up(200 + dx, FOUL - long);
       }

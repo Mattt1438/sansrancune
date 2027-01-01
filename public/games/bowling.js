@@ -6,17 +6,25 @@ const CENTER = 200, BALL = 16, PIN = 12, HALF = 145, FRAMES = 5, LIMIT = 46;
 const INK = '#10282e', BRASS = '#cb9654', IVORY = '#fff2d2';
 const DECK = 205, LINE = FOUL + 11;
 const MAPLE = ['#edb573', '#f4c486', '#e8a668', '#f0bb7f', '#eab178', '#f6c88c'];
-const OCTAVE_Y = 394, SWAT_DEPTH = BALL + 6, CORAL = '#ec7359';
+const OCTAVE_Y = 394, OCTAVE_R = 20, BUCKET_Y = 470, BUCKET_R = 15, CORAL = '#ec7359';
+const LENGTH = FOUL - HEAD;
 
 // Réglages de la force : dosée, elle donne la pleine précision. Au-delà, les quilles volent sans s'entraîner.
-const SOFT = 0.5, IDEAL = 0.72, WARN = 0.7, BACK = 0.2;
-const REACH = [HEAD + 12, 405, 452, 452, 452];   // jusqu'où va le pointillé, manche par manche
+const SOFT = 0.5, IDEAL = 0.72;
+const REACH = [HEAD + 12, 405, 425, 440, 425];   // jusqu'où va le pointillé, manche par manche
+// Octave, manche par manche : vitesse de ses trajets et durée de ses arrêts. null : il regarde depuis le bord.
+const RIDES = [null, { v: [80, 150], stop: [0.35, 0.8] }, null, { v: [150, 290], stop: [0.3, 0.7] }, { v: [110, 230], stop: [0.3, 0.8] }];
+const BUCKETS = [false, false, true, false, true];
 export const speedOf = length => lerp(300, 615, clamp((length - 22) / 190, 0, 1));
+const STEADY = 0.035;   // un doigt qui tremble lance quand même droit
 const powerOf = speed => clamp((speed - 300) / 315, 0, 1);
 const excess = power => clamp((power - IDEAL) / (1 - IDEAL), 0, 1);
 
 const scale = y => lerp(0.67, 1, clamp((y - 230) / (FOUL - 230), 0, 1));
 export const screenX = (x, y) => CENTER + (x - CENTER) * scale(y);
+// Le trajet de la boule : tout droit vers la cible, plus un ventre `bend` au milieu si le doigt a tracé une courbe.
+export const route = ({ slope, bend }, s) => s < LENGTH ? CENTER + slope * s + 4 * bend * s / LENGTH * (1 - s / LENGTH)
+  : CENTER + slope * s - 4 * bend * (s / LENGTH - 1);
 const disk = (c, x, y, rx, ry, color) => {
   c.fillStyle = color;
   c.beginPath();
@@ -26,9 +34,9 @@ const disk = (c, x, y, rx, ry, color) => {
 
 export function create(env) {
   const { rng, pal, view, fx, snd } = env;
-  // Le premier triangle est centré. Les suivants alternent de côté, puis se mettent en biais.
-  const side = rng.pick([-1, 1]);
-  const decks = [0, -side * rng.range(30, 44), side * rng.range(34, 49), -side * rng.range(38, 48), side * rng.range(40, 48)]
+  // Le premier triangle est centré. Les suivants changent de côté, puis se mettent en biais.
+  const side = rng.pick([-1, 1]), far = (a, b) => rng.pick([-1, 1]) * rng.range(a, b);
+  const decks = [0, side * rng.range(26, 46), -side * rng.range(20, 49), far(34, 50), far(15, 50)]
     .map((offset, frame) => {
       const angle = frame < 2 ? 0 : rng.pick([-1, 1]) * (frame - 1) * 0.11;
       const pins = [];
@@ -38,16 +46,25 @@ export function create(env) {
       }
       return pins;
     });
-  // Octave change de rythme à chaque tour : pas de délai fixe à apprendre. Tiré d'avance, donc pareil pour tous.
-  const swats = decks.map((_, frame) => {
-    const list = [];
-    for (let at = frame === 2 ? rng.range(0.1, 1) : rng.range(-1.7, 0.6); at < LIMIT + 4;) {
-      const hold = rng.range(0.7, 1.5);
-      list.push({ at, hold });
-      at += WARN + hold + BACK + rng.range(0, 0.9);
+  // Le tir droit croise Octave en `line`. Il passe d'un côté à l'autre, feinte du même côté ou se plante au milieu. Tiré d'avance, donc pareil pour tous.
+  const rides = decks.map((pins, frame) => {
+    const ride = RIDES[frame], off = pins[0].x - CENTER, line = CENTER + off * (FOUL - OCTAVE_Y) / LENGTH;
+    const out = CENTER + (Math.sign(off) || side) * (HALF + 28);
+    if (!ride) return { out, legs: [] };
+    const legs = [];
+    let from = out, way = Math.sign(out - CENTER);
+    for (let at = -rng.range(0, 0.5); at < LIMIT + 4;) {
+      const mood = legs.length ? rng.range(0, 1) : 1, park = mood < 0.2;
+      if (mood > 0.4) way = -way;
+      const to = clamp(line + (park ? rng.range(-10, 10) : way * rng.range(44, 112)), CENTER - 112, CENTER + 112);
+      const stop = rng.range(...ride.stop), dur = Math.max(0.4, Math.abs(to - from) / rng.range(...ride.v));
+      legs.push({ at, stop, dur, from, to });
+      at += stop + dur;
+      from = to;
     }
-    return list;
+    return { out, legs };
   });
+  const buckets = decks.map((pins, frame) => BUCKETS[frame] ? { x: CENTER + (pins[0].x - CENTER) * (FOUL - BUCKET_Y) / LENGTH + rng.range(-7, 7), y: BUCKET_Y } : null);
   const g = { frame: 0, roll: 0, time: 0, wait: 0, score: 0, streak: 0, phase: 'ready', aim: null, ball: null, pins: [], results: [], call: '', frameStart: 0 };
 
   function rack() {
@@ -55,59 +72,84 @@ export function create(env) {
   }
   rack();
 
-  function guardAt(time) {
-    const head = decks[Math.max(2, g.frame)][0].x;
-    const side = Math.sign(head - CENTER);
-    const edge = CENTER + side * (HALF + 28);
-    const since = time - g.frameStart;
-    const swat = g.frame >= 2 ? swats[g.frame].findLast(s => s.at <= since) : null;
-    const tick = swat ? since - swat.at : 0, out = swat ? WARN + swat.hold : 0;
-    const warn = !!swat && tick < WARN, active = !!swat && tick >= WARN && tick < out;
-    const reach = active ? lerp(0.7, 1, ease(clamp((tick - WARN) / 0.1, 0, 1))) : warn ? 0.7 * ease(tick / WARN)
-      : swat ? 1 - ease(clamp((tick - out) / BACK, 0, 1)) : 0;
-    const limit = CENTER + (head - CENTER) * (FOUL - OCTAVE_Y) / (FOUL - HEAD) - side * 13;
-    return { side, edge, warn, active, reach, limit, tip: lerp(edge, limit, reach) };
+  // Où est Octave à un moment donné. `next` : sa prochaine étape, montrée sur la piste avant qu'il parte.
+  function octaveAt(time) {
+    const { out, legs } = rides[g.frame], since = time - g.frameStart;
+    const leg = legs.findLast(l => l.at <= since);
+    if (!leg) return { x: out, next: null, go: 0 };
+    const u = clamp((since - leg.at - leg.stop) / leg.dur, 0, 1);
+    return { x: lerp(leg.from, leg.to, u * u * (3 - 2 * u)), next: leg.to, way: Math.sign(leg.to - leg.from), go: u };
   }
 
-  const blocks = (guard, x) => guard.active && guard.side * (x - guard.tip) >= -BALL;
-
-  function danger(slope, speed) {
-    if (g.frame < 2) return false;
-    for (const offset of [SWAT_DEPTH, SWAT_DEPTH * 0.5, 0, -SWAT_DEPTH * 0.5, -SWAT_DEPTH]) {
-      const travel = FOUL - OCTAVE_Y - offset;
-      const x = CENTER + slope * travel;
-      if (Math.abs(x - CENTER) <= HALF - BALL && blocks(guardAt(g.time + travel / speed), x)) return true;
+  // Ce que la boule va toucher en chemin : 'seau', 'octave' ou ''. Sert aux robots et aux tests : à l'écran, c'est au joueur de juger.
+  function danger(throwing) {
+    const bucket = buckets[g.frame];
+    for (let s = 0; s < FOUL - OCTAVE_Y + 40; s += 4) {
+      const x = route(throwing, s), y = FOUL - s;
+      if (Math.abs(x - CENTER) > HALF - BALL) return 'goulotte';
+      if (bucket && Math.hypot(x - bucket.x, y - bucket.y) < BALL + BUCKET_R) return 'seau';
+      if (rides[g.frame].legs.length && Math.hypot(x - octaveAt(g.time + s / throwing.speed).x, y - OCTAVE_Y) < BALL + OCTAVE_R) return 'octave';
     }
-    return false;
+    return '';
   }
 
-  // Un glissé court suffit. La longueur joue sur la vitesse, la pente sur la direction.
+  // Un glissé court suffit. La longueur donne la vitesse, l'arrivée donne la direction, et la boule suit la courbe tracée.
   function shot(x, y) {
-    const dx = x - g.aim.x, dy = g.aim.y - y;
-    const slope = clamp(dx / Math.max(dy, 40), -0.85, 0.85);
-    return { slope, speed: speedOf(dy) };
+    const { aim } = g, dx = x - aim.x, dy = aim.y - y;
+    let area = 0;   // entre le tracé et la ligne droite : plus fiable que le seul point le plus écarté
+    const gap = p => p.x - aim.x - dx * (aim.y - p.y) / Math.max(dy, 1);
+    for (let i = 1; i < aim.path.length; i++) {
+      const a = aim.path[i - 1], b = aim.path[i];
+      area += (gap(a) + gap(b)) / 2 * (a.y - b.y);
+    }
+    const curve = 1.5 * area / Math.max(dy, 40) ** 2;
+    return {
+      slope: clamp(dx / Math.max(dy, 40), -0.85, 0.85),
+      bend: Math.sign(curve) * clamp((Math.abs(curve) - STEADY) * LENGTH, 0, 75),
+      speed: speedOf(dy),
+    };
   }
   function down(x, y) {
-    if (g.phase === 'ready' && Math.abs(x - CENTER) <= 105 && Math.abs(y - FOUL) <= 95) g.aim = { x, y, toX: x, toY: y };
+    if (g.phase === 'ready' && Math.abs(x - CENTER) <= 105 && Math.abs(y - FOUL) <= 95) g.aim = { x, y, toX: x, toY: y, path: [{ x, y }] };
   }
   function move(x, y) {
-    if (g.aim) { g.aim.toX = x; g.aim.toY = y; }
+    const { aim } = g;
+    if (!aim) return;
+    const dx = x - aim.toX, rise = aim.toY - y, done = aim.y - aim.toY;
+    // Glisser de côté au bout du tracé fait pivoter toute la visée, sans la tordre. Redescendre efface.
+    if (Math.abs(rise) < Math.abs(dx) * 0.35 && done > 1) for (const p of aim.path) p.x += dx * clamp((aim.y - p.y) / done, 0, 1);
+    while (aim.path.length > 1 && aim.path.at(-1).y <= y) aim.path.pop();
+    if (y < aim.y) aim.path.push({ x, y });
+    aim.toX = x;
+    aim.toY = y;
   }
   function up(x, y) {
     if (!g.aim) return;
-    const { slope, speed } = shot(x, y);
+    move(x, y);
+    const throwing = shot(x, y), { slope, speed, bend } = throwing;
     const valid = g.aim.y - y >= 22;
     g.aim = null;
     if (!valid) return;
     const front = g.pins.reduce((a, b) => a.y > b.y ? a : b);
-    const impact = CENTER + (FOUL - front.y) * slope;
+    const impact = route(throwing, FOUL - front.y);
     const aim = clamp(1 - Math.abs(Math.abs(impact - front.x) - 12) / 17, 0, 1);
     const power = powerOf(speed), over = excess(power);
     const precision = Math.round(200 * aim * clamp(power / SOFT, 0, 1) * (1 - over));
-    g.ball = { x: CENTER, y: FOUL, vx: slope * speed, vy: -speed, spin: 0, gutter: false, precision, over };
+    g.ball = { x: CENTER, y: FOUL, vx: (slope + 4 * bend / LENGTH) * speed, vy: -speed, ax: -8 * bend * (speed / LENGTH) ** 2, spin: 0, gutter: false, precision, over };
     g.phase = 'rolling';
     g.wait = 0;
     snd.tap();
+  }
+
+  // La boule rebondit sur un obstacle et continue vers le fond, de travers.
+  function bounce(b, x, y, push, slow) {
+    const nx = (b.x - x) / Math.max(1, Math.hypot(b.x - x, b.y - y));
+    b.vx = b.vx * 0.3 + (nx < 0 ? -1 : 1) * push * Math.max(0.55, Math.abs(nx));
+    b.vy = -Math.abs(b.vy) * slow;
+    b.ax = 0;
+    b.precision = 0;
+    fx.shake(4);
+    env.vib(18);
   }
 
   function hit(a, b, radius, ball = false) {
@@ -152,7 +194,7 @@ export function create(env) {
     const points = fallen * 10 + (strike ? 150 + g.ball.precision + 60 * (g.streak - 1) : spare ? 65 : 0);
     g.score += points;
     g.call = strike ? g.streak > 1 ? 'STRIKE ×' + g.streak : 'STRIKE !' : spare ? 'SPARE !' : fallen ? fallen + (fallen === 1 ? ' QUILLE' : ' QUILLES')
-      : g.ball.swatAt != null ? 'DÉVIÉ !' : g.ball.gutter ? 'GOULOTTE' : 'RATÉ';
+      : g.ball.bumpAt != null ? 'DÉVIÉ !' : g.ball.gutter ? 'GOULOTTE' : 'RATÉ';
     if (strike || spare) {
       snd.good();
       if (strike && g.streak > 1) snd.note(8 + g.streak * 2, { at: 0.2, d: 0.4 });
@@ -203,26 +245,30 @@ export function create(env) {
       return;
     }
     const b = g.ball;
-    b.x += b.vx * dt;
+    b.x += b.vx * dt + b.ax * dt * dt / 2;
+    b.vx += b.ax * dt;
     b.y += b.vy * dt;
+    if (b.y < HEAD) b.ax = 0;
     b.spin += Math.hypot(b.vx, b.vy) * dt / BALL;
     if (Math.abs(b.x - CENTER) > HALF - BALL) {
       b.x = CENTER + Math.sign(b.x - CENTER) * (HALF - 5);
-      b.vx = 0;
+      b.vx = b.ax = 0;
       b.gutter = true;
     }
-    if (g.frame >= 2 && !b.gutter && b.swatAt == null && Math.abs(b.y - OCTAVE_Y) <= SWAT_DEPTH) {
-      const guard = guardAt(g.time);
-      if (blocks(guard, b.x)) {
-        b.swatAt = g.time;
-        b.vx -= guard.side * 240;
-        b.vy *= 0.84;
-        b.precision = 0;
-        fx.burst(screenX(b.x, b.y), b.y - 12, [CORAL, IVORY], 18, { sp: 110, g: 160 });
-        fx.shake(4);
-        snd.thud(0.2);
-        env.vib(18);
-      }
+    const bucket = buckets[g.frame];
+    if (!b.gutter && bucket && !b.splash && Math.hypot(b.x - bucket.x, b.y - bucket.y) < BALL + BUCKET_R) {
+      b.splash = true;
+      b.bumpAt = bucket.hit = g.time;
+      bounce(b, bucket.x, bucket.y, 210, 0.7);
+      fx.burst(screenX(bucket.x, bucket.y), bucket.y - 24, ['#ffffff', '#9adbe0'], 20, { sp: 130, g: 260 });
+      snd.thud(0.2);
+    }
+    const rider = octaveAt(g.time);
+    if (!b.gutter && b.swatAt == null && rides[g.frame].legs.length && Math.hypot(b.x - rider.x, b.y - OCTAVE_Y) < BALL + OCTAVE_R) {
+      b.swatAt = b.bumpAt = g.time;
+      bounce(b, rider.x, OCTAVE_Y, 250, 0.84);
+      fx.burst(screenX(rider.x, OCTAVE_Y), OCTAVE_Y - 24, [CORAL, IVORY], 18, { sp: 110, g: 160 });
+      snd.thud(0.2);
     }
     if (!b.gutter) for (const p of g.pins) if (b.y >= 195) hit(b, p, BALL + PIN, true);
     for (let i = 0; i < g.pins.length; i++) {
@@ -323,59 +369,71 @@ export function create(env) {
     }
   }
 
-  function trick(c, guard, t) {
-    const { side, edge, reach, tip, warn, active, limit } = guard;
-    const y = OCTAVE_Y, home = screenX(edge, y);
-    const bent = g.ball?.swatAt != null && g.time - g.ball.swatAt < 0.75;
-    if (warn || active) {
-      const lo = Math.min(limit, edge), hi = Math.max(limit, edge);
-      c.save();
-      c.globalAlpha = warn ? 0.4 : 0.58;
-      strip(c, Math.max(lo, CENTER - HALF), Math.min(hi, CENTER + HALF), y - 7, y + 7, '#9a5442');
-      for (let i = 8; i < Math.abs(edge - limit) - 28; i += 12) {
-        const x = screenX(limit + i * side, y);
-        c.strokeStyle = IVORY;
-        c.lineWidth = 1.5;
-        c.beginPath();
-        c.moveTo(x - 3, y + 4);
-        c.lineTo(x + 3, y - 4);
-        c.stroke();
-      }
-      c.restore();
+  // Octave sur sa planche à roulettes. Au bord, il patiente sur son socle.
+  function rider(c, t) {
+    const { x: at, next, way, go } = octaveAt(g.time), y = OCTAVE_Y, x = screenX(at, y), s = scale(y);
+    const bonk = g.ball?.swatAt != null ? clamp((g.time - g.ball.swatAt) / 0.7, 0, 1) : 1;
+    const riding = next != null, moving = riding && go > 0 && go < 1;
+    if (!riding) {
+      disk(c, x, y + 11, 29, 9, INK);
+      rect(c, x - 28, y, 56, 13, 6, '#346368');
     }
-    disk(c, home + 3 * side, y + 10, 30, 10, '#10282e');
-    rect(c, home - 30, y - 11, 60, 20, 8, '#346368');
-    rect(c, home - 26, y - 11, 52, 11, 5, '#54867f');
-    if (reach > 0.01) {
-      const x = screenX(tip, y);
-      const arm = (color, width, offset) => {
-        c.beginPath();
-        c.moveTo(home, y - 10 + offset);
-        c.quadraticCurveTo(lerp(home, x, 0.44), y + 4 + offset, x, y - 5 + offset);
-        c.strokeStyle = color;
-        c.lineWidth = width;
-        c.lineCap = 'round';
-        c.stroke();
-      };
-      arm('#ad4d45', 14, 1);
-      arm(CORAL, 10, -1);
-      for (const u of [0.48, 0.73, 0.95]) {
-        disk(c, lerp(home, x, u), y - 3 * u, 3.1, 2.1, '#ffc2a1');
+    if (riding && go < 1) {   // deux chevrons au sol : là où il va s'arrêter
+      const to = screenX(next, y);
+      c.strokeStyle = '#9a5442';
+      c.lineWidth = 3;
+      c.lineCap = 'round';
+      c.beginPath();
+      for (const k of [-4, 4]) {
+        c.moveTo(to + k - way * 3, y + 3);
+        c.lineTo(to + k + way * 3, y + 8);
+        c.lineTo(to + k - way * 3, y + 13);
       }
+      c.stroke();
     }
     c.save();
-    c.translate(home - side * 3, y - (g.frame >= 2 ? 24 : 17) - (bent ? 4 : 0));
+    c.translate(x, y);
+    c.scale(s / 0.84, s / 0.84);
+    if (moving) for (let i = 0; i < 3; i++) rect(c, -way * (34 + i * 3) - 5, -22 + i * 9, 10, 2, 1, '#fff2d2');
+    disk(c, 2, 9, 29, 6, riding ? '#a56848' : '#1f4a50');
+    c.rotate(moving ? way * 0.1 : riding ? way * -0.07 : 0);
+    for (const k of [-16, 16]) { disk(c, k, 6, 5, 5, INK); disk(c, k - 1, 5, 2, 2, '#f5cb84'); }
+    rect(c, -28, -4, 56, 7, 3.5, '#1d6f78');
+    rect(c, -28, -4, 56, 4, 2, '#3fa5a5');
+    c.translate(0, -20 - 14 * Math.sin(Math.PI * bonk));
+    c.rotate(bonk < 1 ? TAU * ease(bonk) : 0);
     c.scale(0.42, 0.42);
-    octave(c, { t, mood: bent ? 'content' : warn || active ? 'effort' : 'grogne', col: '#ed8162', look: -side });
+    octave(c, { t, mood: bonk < 1 ? 'effort' : moving ? 'content' : 'grogne', col: '#ed8162', look: way || Math.sign(CENTER - at) });
     c.restore();
-    if (g.frame >= 2) {
-      rect(c, home - 23, y - 59, 46, 14, 6, active ? '#9b4637' : '#203e42');
-      label(c, 'Octave', home, y - 52, 8.5, IVORY, null);
-      for (let i = 0; i < 3; i++) {
-        const lit = active || (warn && reach > i * 0.08);
-        disk(c, home + (i - 1) * 7, y + 5, 1.8, 1.8, lit ? '#ffb879' : '#26494d');
-      }
+  }
+
+  function bucket(c, b) {
+    const x = screenX(b.x, b.y), y = b.y, s = scale(b.y), since = b.hit != null ? g.time - b.hit : 9;
+    c.save();
+    c.translate(x, y);
+    c.scale(s, s);
+    disk(c, 3, 2, 25, 8, '#a56848');
+    c.rotate(since < 0.6 ? Math.sin(since * 26) * 0.16 * (1 - since / 0.6) : 0);
+    c.strokeStyle = '#4b6f78';
+    c.lineWidth = 2.5;
+    c.beginPath();
+    c.ellipse(0, -25, 19, 25, 0, Math.PI, 0);
+    c.stroke();
+    for (const [color, inset] of [['#5f8fae', 0], ['#8fc1dc', 5]]) {
+      c.fillStyle = color;
+      c.beginPath();
+      c.moveTo(-20, -25);
+      c.lineTo(20 - inset, -25);
+      c.lineTo(15 - inset, 2);
+      c.quadraticCurveTo(0, 7, -15, 2);
+      c.closePath();
+      c.fill();
     }
+    rect(c, -18, -15, 33, 3, 1, '#5f8fae');
+    disk(c, 0, -25, 20.5, 7.5, '#d8ecf5');
+    disk(c, 0, -25, 17, 5.5, '#3f7f9c');
+    for (const [dx, dy, size] of [[-8, -26, 5], [2, -28, 6], [10, -25, 4]]) disk(c, dx, dy, size, size * 0.8, '#ffffff');
+    c.restore();
   }
 
   function scoreboard(c) {
@@ -465,29 +523,13 @@ export function create(env) {
 
   function guide(c) {
     if (!g.aim || g.aim.y - g.aim.toY < 16) return;
-    const { slope, speed } = shot(g.aim.toX, g.aim.toY);
-    const power = powerOf(speed), over = excess(power) > 0;
-    const blocked = danger(slope, speed);
-    const end = REACH[g.frame];
-    let tip = null;
-    for (let y = FOUL - 31; y >= end; y -= 19) {
-      const x = CENTER + (FOUL - y) * slope;
+    const throwing = shot(g.aim.toX, g.aim.toY);
+    const power = powerOf(throwing.speed), over = excess(power) > 0;
+    for (let y = FOUL - 31; y >= REACH[g.frame]; y -= 19) {
+      const x = route(throwing, FOUL - y);
       if (Math.abs(x - CENTER) >= HALF - BALL) break;
       const size = scale(y) * lerp(2.6, 4.3, power);
-      disk(c, screenX(x, y), y, size, size * 0.7, blocked && y < end + 76 ? '#9b4031' : '#18545b');
-      tip = [screenX(x, y), y];
-    }
-    // Bloqué : une croix au bout du trait, pour ne pas compter sur la couleur seule.
-    if (blocked && tip) {
-      c.strokeStyle = '#9b4031';
-      c.lineWidth = 4;
-      c.lineCap = 'round';
-      c.beginPath();
-      for (const d of [-1, 1]) {
-        c.moveTo(tip[0] - 7, tip[1] - 14 - 6 * d);
-        c.lineTo(tip[0] + 7, tip[1] - 14 + 6 * d);
-      }
-      c.stroke();
+      disk(c, screenX(x, y), y, size, size * 0.7, '#18545b');
     }
     // La force : viser la zone claire.
     const left = CENTER - 62, width = 124;
@@ -495,6 +537,18 @@ export function create(env) {
     rect(c, left, 615, width, 7, 3.5, '#48696a');
     rect(c, left + width * SOFT, 613, width * (IDEAL - SOFT), 11, 4, '#f5cb84');
     rect(c, left + width * power - 3, 608, 6, 21, 3, over ? CORAL : IVORY);
+  }
+
+  // La nouveauté de la manche, le temps de la lire. Au seau, le tracé à faire est dessiné.
+  function notice(c) {
+    const b = g.frame === 2 && buckets[2];
+    if (!b && g.frame !== 1) return;
+    rect(c, 98, 636, 204, 28, 9, INK);
+    label(c, b ? 'Trace une courbe !' : 'Octave est sur la piste !', CENTER, 650, 12, IVORY, null);
+    if (!b) return;
+    const way = b.x > CENTER ? -1 : 1, throwing = { slope: (decks[2][0].x - CENTER) / LENGTH, bend: way * 55 };
+    const lead = (g.time - g.frameStart) * 190 % 300;
+    for (let s = 34; s < LENGTH - 20; s += 15) disk(c, screenX(route(throwing, s), FOUL - s), FOUL - s, 3.4, 2.4, Math.abs(s - lead) < 30 ? '#ffffff' : '#b4673f');
   }
 
   function draw(c, t) {
@@ -509,17 +563,14 @@ export function create(env) {
       }
       if (p.y > DECK) pin(c, p);
     }
-    if (drawBall && g.ball.y < OCTAVE_Y) ball(c, g.ball);
-    trick(c, guardAt(g.time), t);
-    if (drawBall && g.ball.y >= OCTAVE_Y) ball(c, g.ball);
+    const things = [[OCTAVE_Y, () => rider(c, t)], [BUCKET_Y, () => buckets[g.frame] && bucket(c, buckets[g.frame])]];
+    if (drawBall) things.push([g.ball.y, () => ball(c, g.ball)]);
+    for (const [, paint] of things.sort((a, b) => a[0] - b[0])) paint();
     if (g.phase === 'ready') ball(c, { x: CENTER, y: FOUL });
-    if (g.phase === 'ready' && g.frame === 2 && g.time - g.frameStart < 1.8 && !g.aim) {
-      rect(c, 118, 415, 164, 28, 9, INK);
-      label(c, 'Octave tend le bras !', CENTER, 429, 12, IVORY, null);
-    }
-    if (g.phase === 'rolling' && g.ball.swatAt != null && g.time - g.ball.swatAt < 0.7) {
-      rect(c, 147, 433, 106, 25, 8, '#9b4637');
-      label(c, 'Dévié !', CENTER, 445, 13, IVORY, null);
+    if (g.phase === 'ready' && !g.roll && g.time - g.frameStart < 2.6 && !g.aim) notice(c);
+    if (g.phase === 'rolling' && g.ball.bumpAt != null && g.time - g.ball.bumpAt < 0.7) {
+      rect(c, 147, 528, 106, 25, 8, '#9b4637');
+      label(c, 'Dévié !', CENTER, 540, 13, IVORY, null);
     } else if (g.phase === 'rolling' && g.ball.over > 0.3 && g.wait > 0.15 && g.wait < 1.1) {
       rect(c, 143, 528, 114, 25, 8, INK);   // derrière la boule, déjà partie
       label(c, 'Trop fort !', CENTER, 540, 13, IVORY, null);
@@ -527,7 +578,7 @@ export function create(env) {
 
     if (g.call) {
       const { mark, points } = g.results[g.frame];
-      const y = 367 + 5 * (1 - ease(clamp(g.wait / 0.18, 0, 1)));
+      const y = 490 + 5 * (1 - ease(clamp(g.wait / 0.18, 0, 1)));
       const width = points ? 212 : 154;
       const x = CENTER - width / 2;
       rect(c, x, y, width, 42, 12, '#ba7b50');
@@ -539,5 +590,5 @@ export function create(env) {
       }
     }
   }
-  return { g, hint: [CENTER, FOUL + 32], keyboardStart: [CENTER, FOUL], danger, down, move, up, cancel: () => { g.aim = null; }, update, draw };
+  return { g, hint: [CENTER, FOUL + 32], keyboardStart: [CENTER, FOUL], danger, shot, obstacle: () => buckets[g.frame], down, move, up, cancel: () => { g.aim = null; }, update, draw };
 }

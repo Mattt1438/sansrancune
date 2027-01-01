@@ -11,7 +11,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const S = load(); Snd.muted = S.muted;
 const persist = () => save(S);
-const VERSION = '37';
+const VERSION = '38';
 const TAB = Math.random();               // distingue les onglets ouverts en même temps
 let day = today(), game = GAMES[gameOf(day)], boardDay = day, vue = 'jour', records = false;   // vue : jour, saison ou records
 const val = (n, g = game) => nf(n) + (g.unit ? ' ' + g.unit : '');   // espace insécable
@@ -388,7 +388,7 @@ function welcome() {
 /* ---------- Quoi de neuf : montré une fois à chaque joueur après une mise à jour ---------- */
 // Une ligne par nouveauté, la plus récente en haut : [VERSION qui l'apporte, titre, explication]. Qui a sauté des versions voit tout ce qu'il a manqué.
 const NEWS = [
-  [37, 'Bowling et sobriquets', 'Dose ton lancer et méfie-toi d’Octave, dans S’entraîner. Au classement de la saison, tes exploits et tes ratés te valent un sobriquet. Touche-le pour voir la liste.'],
+  [38, 'Bowling et sobriquets', 'Dose ton lancer, trace des courbes et évite Octave sur sa planche, dans S’entraîner. Au classement de la saison, tes exploits et tes ratés te valent un sobriquet. Touche-le pour voir la liste.'],
   [35, 'La saison sur l’accueil', 'Retrouve le trio de tête, tes points et ton écart avec la première place. Touche le podium pour voir toute la saison.'],
   [33, 'Vote accéléré', 'Le vote peut se terminer dès que tout le monde a voté.'],
   [32, 'À toi de voter', 'Retrouve les idées qui attendent ton vote sur l’accueil. Après une partie, « Plus tard » te permet de passer à la suivante au prochain essai.'],
