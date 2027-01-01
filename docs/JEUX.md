@@ -119,6 +119,13 @@ Et pour le joueur : le premier geste montré par la main doit réussir ; une fau
 - **Vingt parties avant de conclure.** Avec six, un coup de chance sur la dernière pile doublait le score du débutant.
 - **Taille des cibles** : au moins 40 px de large sur le terrain virtuel. La simulation peut garder son échelle et le dessin l'agrandir.
 
+### Leçons du bowling
+
+- **Une force sans excès possible est un geste décoratif.** Lancer à fond était toujours le meilleur choix. Une zone idéale, visible sur la jauge, rend le dosage utile : à fond, on perd plus d'un tiers.
+- **Un obstacle au rythme fixe se contourne en comptant.** Mesurer des robots qui attendent un délai fixe sans regarder. Tirer le rythme d'avance, avec la graine du jour.
+- **Prévenir avant le point de non-retour.** Compter le trajet de la boule et 0,25 s de réaction, sinon le joueur est puni pour ce qu'il ne pouvait pas voir.
+- **Un pointillé qui va jusqu'à la cible joue à la place du joueur.** Complet à la première manche, plus court ensuite.
+
 ## Tester
 
 ```bash

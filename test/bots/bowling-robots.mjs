@@ -30,7 +30,8 @@ function round(day, tryNo, bot) {
 }
 
 const blind = joue({ skill: 0.92, power: 135, avoid: false });
-for (const [name, bot] of Object.entries({ beginner, medium, good, ace, blind, fixed, random, idle: noop })) {
+const fond = joue({ power: 260 }), attente = joue({ delay: 1.4, avoid: false });   // recettes : toujours à fond, toujours le même délai
+for (const [name, bot] of Object.entries({ beginner, medium, good, ace, blind, fond, attente, fixed, random, idle: noop })) {
   const results = [];
   for (let day = 20261221; day < 20261233; day++) {
     for (let i = 0; i < 16; i++) results.push(round(Math.imul(day, 2654435761), i, bot));

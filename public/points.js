@@ -30,3 +30,13 @@ export function prix(rows, tartes, s) {
   return [max('entarte', p => tartes.find(t => t.player === p.player)?.n || 0), max('remontee', p => demi.has(p.player) ? demi.get(p.player) - p.rang : 0),
     max('casse', p => p.days.reduce((t, d) => t + (CASSE.includes(d.game) ? d.pts : 0), 0))].filter(p => p.qui.length);
 }
+
+// Sobriquets : gagnés pendant la saison, remis à zéro à la suivante. Le premier mérité de la liste s'affiche.
+export const SOBRIQUETS = [
+  { name: 'Terreur du podium', goal: 'Gagner cinq journées', ok: h => h.wins >= 5 },
+  { name: 'Encore un essai', goal: 'Cumuler cent parties', ok: h => h.tries >= 100 },
+  { name: 'Ferme la marche', goal: 'Finir seul dernier trois fois', ok: h => h.lasts >= 3 },
+  { name: 'As dans sa manche', goal: 'Réussir le défi d’un jeu', ok: h => h.feat > 0 },
+  { name: 'Vole la vedette', goal: 'Gagner une journée', ok: h => h.wins > 0 },
+];
+export const sobriquet = h => SOBRIQUETS.find(s => s.ok(h)) ?? null;

@@ -8,6 +8,13 @@ const DECK = 205, LINE = FOUL + 11;
 const MAPLE = ['#edb573', '#f4c486', '#e8a668', '#f0bb7f', '#eab178', '#f6c88c'];
 const OCTAVE_Y = 394, SWAT_DEPTH = BALL + 6, CORAL = '#ec7359';
 
+// Réglages de la force : dosée, elle donne la pleine précision. Au-delà, les quilles volent sans s'entraîner.
+const SOFT = 0.5, IDEAL = 0.72, WARN = 0.7, BACK = 0.2;
+const REACH = [HEAD + 12, 405, 452, 452, 452];   // jusqu'où va le pointillé, manche par manche
+export const speedOf = length => lerp(300, 615, clamp((length - 22) / 190, 0, 1));
+const powerOf = speed => clamp((speed - 300) / 315, 0, 1);
+const excess = power => clamp((power - IDEAL) / (1 - IDEAL), 0, 1);
+
 const scale = y => lerp(0.67, 1, clamp((y - 230) / (FOUL - 230), 0, 1));
 export const screenX = (x, y) => CENTER + (x - CENTER) * scale(y);
 const disk = (c, x, y, rx, ry, color) => {
@@ -31,7 +38,17 @@ export function create(env) {
       }
       return pins;
     });
-  const g = { frame: 0, roll: 0, time: 0, wait: 0, score: 0, phase: 'ready', aim: null, ball: null, pins: [], results: [], call: '', frameStart: 0 };
+  // Octave change de rythme à chaque tour : pas de délai fixe à apprendre. Tiré d'avance, donc pareil pour tous.
+  const swats = decks.map((_, frame) => {
+    const list = [];
+    for (let at = frame === 2 ? rng.range(0.1, 1) : rng.range(-1.7, 0.6); at < LIMIT + 4;) {
+      const hold = rng.range(0.7, 1.5);
+      list.push({ at, hold });
+      at += WARN + hold + BACK + rng.range(0, 0.9);
+    }
+    return list;
+  });
+  const g = { frame: 0, roll: 0, time: 0, wait: 0, score: 0, streak: 0, phase: 'ready', aim: null, ball: null, pins: [], results: [], call: '', frameStart: 0 };
 
   function rack() {
     g.pins = decks[g.frame].map(p => ({ ...p, homeX: p.x, homeY: p.y, vx: 0, vy: 0, fall: 0, fallen: false }));
@@ -42,12 +59,12 @@ export function create(env) {
     const head = decks[Math.max(2, g.frame)][0].x;
     const side = Math.sign(head - CENTER);
     const edge = CENTER + side * (HALF + 28);
-    const tick = (time - g.frameStart) % 2.65;
-    const enabled = g.frame >= 2;
-    const warn = enabled && tick >= 0.32 && tick < 0.8;
-    const active = enabled && tick >= 0.8 && tick < 1.56;
-    const reach = active ? lerp(0.7, 1, ease(clamp((tick - 0.8) / 0.1, 0, 1))) : warn ? 0.7 * ease((tick - 0.32) / 0.48)
-      : enabled && tick >= 1.56 ? 1 - ease(clamp((tick - 1.56) / 0.2, 0, 1)) : 0;
+    const since = time - g.frameStart;
+    const swat = g.frame >= 2 ? swats[g.frame].findLast(s => s.at <= since) : null;
+    const tick = swat ? since - swat.at : 0, out = swat ? WARN + swat.hold : 0;
+    const warn = !!swat && tick < WARN, active = !!swat && tick >= WARN && tick < out;
+    const reach = active ? lerp(0.7, 1, ease(clamp((tick - WARN) / 0.1, 0, 1))) : warn ? 0.7 * ease(tick / WARN)
+      : swat ? 1 - ease(clamp((tick - out) / BACK, 0, 1)) : 0;
     const limit = CENTER + (head - CENTER) * (FOUL - OCTAVE_Y) / (FOUL - HEAD) - side * 13;
     return { side, edge, warn, active, reach, limit, tip: lerp(edge, limit, reach) };
   }
@@ -68,8 +85,7 @@ export function create(env) {
   function shot(x, y) {
     const dx = x - g.aim.x, dy = g.aim.y - y;
     const slope = clamp(dx / Math.max(dy, 40), -0.85, 0.85);
-    const speed = lerp(300, 615, clamp((dy - 22) / 125, 0, 1));
-    return { slope, speed };
+    return { slope, speed: speedOf(dy) };
   }
   function down(x, y) {
     if (g.phase === 'ready' && Math.abs(x - CENTER) <= 105 && Math.abs(y - FOUL) <= 95) g.aim = { x, y, toX: x, toY: y };
@@ -86,8 +102,9 @@ export function create(env) {
     const front = g.pins.reduce((a, b) => a.y > b.y ? a : b);
     const impact = CENTER + (FOUL - front.y) * slope;
     const aim = clamp(1 - Math.abs(Math.abs(impact - front.x) - 12) / 17, 0, 1);
-    const precision = Math.round(120 * aim * clamp((speed - 300) / 270, 0, 1));
-    g.ball = { x: CENTER, y: FOUL, vx: slope * speed, vy: -speed, spin: 0, gutter: false, precision };
+    const power = powerOf(speed), over = excess(power);
+    const precision = Math.round(200 * aim * clamp(power / SOFT, 0, 1) * (1 - over));
+    g.ball = { x: CENTER, y: FOUL, vx: slope * speed, vy: -speed, spin: 0, gutter: false, precision, over };
     g.phase = 'rolling';
     g.wait = 0;
     snd.tap();
@@ -100,7 +117,7 @@ export function create(env) {
     const nx = dx / gap, ny = dy / gap;
     const speed = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
     if (speed < 25) return;
-    const kick = speed * (ball ? 0.82 : 0.55);
+    const kick = speed * (ball ? 0.82 : 0.55 * (1 - 0.6 * g.ball.over));
     a.vx -= kick * nx * (ball ? 0.21 : 1);
     a.vy -= kick * ny * (ball ? 0.21 : 1);
     b.vx += kick * nx;
@@ -130,12 +147,15 @@ export function create(env) {
     const fallen = g.pins.filter(p => p.fallen).length;
     const cleared = fallen === g.pins.length && fallen > 0;
     const strike = cleared && g.roll === 0, spare = cleared && g.roll === 1;
-    const points = fallen * 10 + (strike ? 230 + g.ball.precision : spare ? 65 : 0);
+    if (strike) g.streak++;
+    else if (!g.roll) g.streak = 0;
+    const points = fallen * 10 + (strike ? 150 + g.ball.precision + 60 * (g.streak - 1) : spare ? 65 : 0);
     g.score += points;
-    g.call = strike ? 'STRIKE !' : spare ? 'SPARE !' : fallen ? fallen + (fallen === 1 ? ' QUILLE' : ' QUILLES')
+    g.call = strike ? g.streak > 1 ? 'STRIKE ×' + g.streak : 'STRIKE !' : spare ? 'SPARE !' : fallen ? fallen + (fallen === 1 ? ' QUILLE' : ' QUILLES')
       : g.ball.swatAt != null ? 'DÉVIÉ !' : g.ball.gutter ? 'GOULOTTE' : 'RATÉ';
     if (strike || spare) {
       snd.good();
+      if (strike && g.streak > 1) snd.note(8 + g.streak * 2, { at: 0.2, d: 0.4 });
       fx.burst(CENTER, 255, [pal.accent, '#ffffff', '#ff7d78'], strike ? 42 : 24, { sp: 165, g: 180 });
       fx.ring(CENTER, 254, pal.accent, 22, 92, 0.6);
       env.vib(strike ? 30 : 18);
@@ -446,15 +466,35 @@ export function create(env) {
   function guide(c) {
     if (!g.aim || g.aim.y - g.aim.toY < 16) return;
     const { slope, speed } = shot(g.aim.toX, g.aim.toY);
-    const power = clamp((speed - 300) / 315, 0, 1);
+    const power = powerOf(speed), over = excess(power) > 0;
     const blocked = danger(slope, speed);
-    for (let y = FOUL - 31; y >= HEAD + 12; y -= 19) {
+    const end = REACH[g.frame];
+    let tip = null;
+    for (let y = FOUL - 31; y >= end; y -= 19) {
       const x = CENTER + (FOUL - y) * slope;
-      if (Math.abs(x - CENTER) >= HALF - BALL || (blocked && y < OCTAVE_Y - 4)) break;
+      if (Math.abs(x - CENTER) >= HALF - BALL) break;
       const size = scale(y) * lerp(2.6, 4.3, power);
-      disk(c, screenX(x, y), y, size, size * 0.7, blocked && y < OCTAVE_Y + 51 ? '#9b4031' : '#18545b');
+      disk(c, screenX(x, y), y, size, size * 0.7, blocked && y < end + 76 ? '#9b4031' : '#18545b');
+      tip = [screenX(x, y), y];
     }
-    for (let i = 0; i < 5; i++) rect(c, 167 + i * 14, 615, 11, 3, 1.5, i / 5 < power ? IVORY : '#78948a');
+    // Bloqué : une croix au bout du trait, pour ne pas compter sur la couleur seule.
+    if (blocked && tip) {
+      c.strokeStyle = '#9b4031';
+      c.lineWidth = 4;
+      c.lineCap = 'round';
+      c.beginPath();
+      for (const d of [-1, 1]) {
+        c.moveTo(tip[0] - 7, tip[1] - 14 - 6 * d);
+        c.lineTo(tip[0] + 7, tip[1] - 14 + 6 * d);
+      }
+      c.stroke();
+    }
+    // La force : viser la zone claire.
+    const left = CENTER - 62, width = 124;
+    rect(c, left - 4, 611, width + 8, 15, 7.5, INK);
+    rect(c, left, 615, width, 7, 3.5, '#48696a');
+    rect(c, left + width * SOFT, 613, width * (IDEAL - SOFT), 11, 4, '#f5cb84');
+    rect(c, left + width * power - 3, 608, 6, 21, 3, over ? CORAL : IVORY);
   }
 
   function draw(c, t) {
@@ -480,6 +520,9 @@ export function create(env) {
     if (g.phase === 'rolling' && g.ball.swatAt != null && g.time - g.ball.swatAt < 0.7) {
       rect(c, 147, 433, 106, 25, 8, '#9b4637');
       label(c, 'Dévié !', CENTER, 445, 13, IVORY, null);
+    } else if (g.phase === 'rolling' && g.ball.over > 0.3 && g.wait > 0.15 && g.wait < 1.1) {
+      rect(c, 143, 528, 114, 25, 8, INK);   // derrière la boule, déjà partie
+      label(c, 'Trop fort !', CENTER, 540, 13, IVORY, null);
     }
 
     if (g.call) {

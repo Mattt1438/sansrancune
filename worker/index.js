@@ -1,6 +1,6 @@
 // API de Sans rancune. Les fichiers du jeu sont servis directement par Cloudflare ; seul /api/* passe ici.
 import { GRIMACES, PROJECTILES } from '../public/grimaces.js';
-import { auxPoints, bilan, couronne, prix, ptsOf } from '../public/points.js';
+import { auxPoints, bilan, couronne, prix, ptsOf, sobriquet } from '../public/points.js';
 import { dayNum as jour, numDay, seasonOf } from '../public/saisons.js';
 import { allowed, beaten, publicKey, raw, remind, send } from './push.js';
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // sans I, O, 0, 1 : un code se dicte sans erreur
@@ -24,15 +24,6 @@ async function body(req) {
 const code = () => [...crypto.getRandomValues(new Uint8Array(6))].map(b => ALPHA[b & 31]).join('');
 
 const rangs = async (q, s) => (await q('SELECT r.*, p.name, p.grimace FROM rangs r JOIN players p ON p.id = r.player WHERE r.day BETWEEN ? AND ? ORDER BY r.day', s.from, s.to).all()).results;
-
-function sobriquet({ tries, wins, lasts, feat }) {
-  if (wins >= 5) return { name: 'Terreur du podium', goal: 'Gagner cinq journées' };
-  if (tries >= 100) return { name: 'Encore un essai', goal: 'Cumuler cent parties' };
-  if (lasts >= 3) return { name: 'Ferme la marche', goal: 'Finir trois journées à la dernière place en solo' };
-  if (feat) return { name: 'As dans sa manche', goal: 'Réussir un défi de jeu' };
-  if (wins) return { name: 'Vole la vedette', goal: 'Gagner une journée' };
-  return null;
-}
 
 async function route(req, env, path, ctx) {
   const token = /^Bearer ([0-9a-f]{48})$/.exec(req.headers.get('authorization') || '')?.[1];
@@ -199,8 +190,8 @@ async function route(req, env, path, ctx) {
       sum(r.day < ?2 AND r.n > 1 AND r.rang = 1) AS wins,
       sum(r.day < ?2 AND r.n > 1 AND r.rang = r.n) AS lasts
       FROM rangs r JOIN scores s ON s.day = r.day AND s.player = r.player
-      WHERE r.day BETWEEN ?1 AND ?2 GROUP BY r.player`, OPENING, day).all()]);
-    const titles = new Map(honors.results.map(h => [h.player, sobriquet(h)]));
+      WHERE r.day BETWEEN ?1 AND ?2 GROUP BY r.player`, s.from, day).all()]);
+    const titles = new Map(honors.results.map(h => [h.player, sobriquet(h)?.name]));
     const list = bilan(all, s, hier), avant = new Map(bilan(all, s, numDay(jour(day) - 2)).filter(p => p.jours).map(p => [p.player, p.rang])), auj = new Map(all.filter(r => r.day === day).map(r => [r.player, auxPoints(s) ? ptsOf(r.rang, r.n, day === s.to) : +(r.rang === 1 && r.n > 1)]));
     return { rows: list.slice(0, 100).map(p => ({ name: p.name, grimace: p.grimace, me: p.player === me, rang: p.rang, n: p.n, wins: p.wins, jours: p.jours, move: avant.has(p.player) ? avant.get(p.player) - p.rang : 0, auj: auj.get(p.player) ?? null, sobriquet: titles.get(p.player) ?? null })), mine: list.find(p => p.player === me)?.days ?? [] };
   }

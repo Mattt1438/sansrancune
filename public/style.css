@@ -57,7 +57,8 @@ h1{margin:0;font-size:clamp(28px,min(11.4vw,6.6dvh),54px);line-height:1;text-wra
 #rows .me .nm::after{content:"toi";margin-left:8px;padding:2px 8px;border-radius:9px;background:var(--ink);color:var(--bg);font-size:12px}
 #rows .bs{font-weight:800;font-size:20px;font-variant-numeric:tabular-nums}
 #rows .dt{grid-column:2/4;font-size:13.5px;color:var(--dim);font-variant-numeric:tabular-nums}
-#rows .sobriquet{color:var(--ink)}
+#rows .sobriquet{position:relative;padding:0;border:0;background:none;color:var(--ink);font:inherit;font-weight:800;text-decoration:underline dotted;text-underline-offset:3px;cursor:pointer}
+#rows .sobriquet::after{content:"";position:absolute;inset:-14px -8px}
 #boardMsg{margin:10px 4px 16px;text-align:center;color:var(--dim);font-size:15px;text-wrap:balance}
 #boardMsg:empty{margin:0 0 14px}
 
@@ -123,7 +124,7 @@ dialog .crown.big{display:block;width:84px;height:66px;margin:0 auto 12px;color:
 @keyframes pull{0%,10%{transform:none}65%,80%{transform:translateY(90px)}85%,100%{transform:translateY(90px);opacity:0}}
 @keyframes hold{0%,100%{transform:none}20%,75%{transform:scale(.72)}}
 @keyframes swipe{0%,100%{transform:translateX(-80px)}50%{transform:translateX(80px)}}
-@keyframes bowling-swipe{0%,12%{transform:scale(.72);opacity:0}27%{opacity:.8}72%,100%{transform:translateY(-102px) scale(.64);opacity:0}}
+@keyframes bowling-swipe{0%,12%{transform:scale(.72);opacity:0}27%{opacity:.8}72%,100%{transform:translateY(-130px) scale(.64);opacity:0}}
 
 dialog{border:0;padding:26px 22px calc(env(safe-area-inset-bottom) + 24px);width:min(460px,100%);max-width:none;max-height:92dvh;margin:auto auto 0;border-radius:32px 32px 0 0;background:var(--bg);color:var(--ink);text-align:center;box-shadow:0 0 0 100vmax rgba(20,10,46,.5)}
 dialog::backdrop{background:none}

@@ -4,7 +4,7 @@ import { GAMES, SEASONS, gameOf, seasonOf, enEssai, seedOf, dayNum, numDay } fro
 import { AIDE } from './aide.js';
 import { GRIMACES, PROJECTILES } from './grimaces.js';
 import { grimace, frappe, projectile, combi, CHOC } from './narguer.js';
-import { BAREME, JOUE, OUBLI, auxPoints, garde } from './points.js';
+import { BAREME, JOUE, OUBLI, SOBRIQUETS, auxPoints, garde } from './points.js';
 import { load, save, record, ever, place, today, clock } from './store.js';
 
 const $ = id => document.getElementById(id);
@@ -204,12 +204,14 @@ async function season() {
       if (r.move) bits.push(el('span', { className: r.move > 0 ? 'monte' : 'baisse', textContent: `${r.move > 0 ? '▲' : '▼'} ${Math.abs(r.move)}`, title: r.move > 0 ? 'Places gagnées hier' : 'Places perdues hier' }));
       if (r.n) bits.push(egal ? `à égalité avec ${egal.me ? 'toi' : egal.name}` : q ? `à ${unit(q.n - r.n, s)} ${q.me ? 'de toi' : (/^[aeiouyhàâéèêëîïôùûœ]/i.test(q.name) ? 'd’' : 'de ') + q.name}` : pts ? unit(r.wins, {}) : `${r.jours} journée${r.jours > 1 ? 's' : ''}`);
       if (r.auj) bits.push(`+${r.auj} aujourd’hui`); if (!bits.length) bits.push(`${r.jours || 1} journée${r.jours > 1 ? 's' : ''}`);
-      if (r.sobriquet) bits.unshift(el('strong', { className: 'sobriquet', title: r.sobriquet.goal }, r.sobriquet.name));
+      if (r.sobriquet) bits.unshift(el('button', { className: 'sobriquet', textContent: r.sobriquet, onclick: sobriquets }));
       return el('li', { className: r.me ? 'me' : '' }, el('span', { className: 'rk' }, !i && !egal && r.n && l.length > 1 ? scene(r.name, () => r.me ? moi() : r.grimace, { large: 1 }) : r.rang), el('span', { className: 'nm' }, ...named(r.name)), el('span', { className: 'bs', textContent: nf(r.n) }), el('span', { className: 'dt' }, ...bits.flatMap((b, k) => k ? [', ', b] : [b])));
     }));
     $('boardMsg').textContent = !d.rows.length ? 'La saison commence. À toi l’honneur.' : `En ${pts ? 'points' : 'victoires'}. Aujourd’hui est provisoire et s’ajoute demain.`;
   } catch (e) { if (id === boardReq) $('boardMsg').textContent = navigator.onLine && e.status ? e.message : 'Hors ligne. La saison revient avec le réseau.'; }
 }
+const sobriquets = () => sheet(el('h2', { textContent: 'Les sobriquets', tabIndex: -1, autofocus: true }), el('p', { textContent: 'À gagner pendant la saison. Le plus haut de la liste s’affiche sous ton nom.' }),
+  el('ul', { className: 'how' }, ...SOBRIQUETS.map(s => el('li', {}, el('b', { textContent: s.name }), s.goal))), btn('Compris', close));
 // L'aide : le barème, puis mes journées une par une, pour que chacun puisse refaire l'addition.
 function aide() {
   const s = seasonOf(day), li = (a, b) => el('li', {}, el('b', { textContent: a }), b), sum = mine.reduce((t, d) => t + (d.compte ? d.pts : 0), 0);
@@ -386,7 +388,7 @@ function welcome() {
 /* ---------- Quoi de neuf : montré une fois à chaque joueur après une mise à jour ---------- */
 // Une ligne par nouveauté, la plus récente en haut : [VERSION qui l'apporte, titre, explication]. Qui a sauté des versions voit tout ce qu'il a manqué.
 const NEWS = [
-  [37, 'Bowling et sobriquets', 'Fais tomber les quilles dans S’entraîner. Tes exploits te valent un sobriquet au classement de la saison.'],
+  [37, 'Bowling et sobriquets', 'Dose ton lancer et méfie-toi d’Octave, dans S’entraîner. Au classement de la saison, tes exploits te valent un sobriquet : touche-le pour savoir comment le gagner.'],
   [35, 'La saison sur l’accueil', 'Retrouve le trio de tête, tes points et ton écart avec la première place. Touche le podium pour voir toute la saison.'],
   [33, 'Vote accéléré', 'Le vote peut se terminer dès que tout le monde a voté.'],
   [32, 'À toi de voter', 'Retrouve les idées qui attendent ton vote sur l’accueil. Après une partie, « Plus tard » te permet de passer à la suivante au prochain essai.'],
