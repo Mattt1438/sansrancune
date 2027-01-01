@@ -1,9 +1,11 @@
 // La piste est vue en perspective. Les chocs se calculent au sol, dans les mêmes unités partout.
-import { TAU, clamp, lerp, ease, light, dark, label, dome } from '../core.js';
+import { TAU, clamp, lerp, ease, label } from '../core.js';
 
 export const FOUL = 590, HEAD = 310;
 const CENTER = 200, BALL = 16, PIN = 12, HALF = 145, FRAMES = 5, LIMIT = 46;
-const WOOD = '#ffd396', GUTTER = '#754b88', STARS = '#ffe2aa';
+const INK = '#10282e', BRASS = '#cb9654', IVORY = '#fff2d2';
+const DECK = 205, LINE = FOUL + 11;
+const MAPLE = ['#edb573', '#f4c486', '#e8a668', '#f0bb7f', '#eab178', '#f6c88c'];
 
 const scale = y => lerp(0.67, 1, clamp((y - 230) / (FOUL - 230), 0, 1));
 export const screenX = (x, y) => CENTER + (x - CENTER) * scale(y);
@@ -107,14 +109,14 @@ export function create(env) {
     if (strike || spare) {
       snd.good();
       fx.burst(CENTER, 255, [pal.accent, '#ffffff', '#ff7d78'], strike ? 42 : 24, { sp: 165, g: 180 });
-      fx.ring(CENTER, 254, pal.accent, 25, 160, 0.65);
+      fx.ring(CENTER, 254, pal.accent, 22, 92, 0.6);
       env.vib(strike ? 30 : 18);
     } else if (!fallen) snd.bad();
-    if (points) fx.text(CENTER, 430, '+' + points, pal.accent, 24);
     env.score(g.score);
     const result = g.results[g.frame] ||= { rolls: [] };
     result.rolls.push(fallen);
     result.mark = strike ? '×' : spare ? '/' : '';
+    result.points = points;
     g.phase = 'result';
     g.wait = 0;
   }
@@ -175,111 +177,233 @@ export function create(env) {
     if (g.wait >= 2.05) settle();
   }
 
+  function rect(c, x, y, w, h, radius, fill) {
+    c.fillStyle = fill;
+    c.beginPath();
+    c.roundRect(x, y, w, h, radius);
+    c.fill();
+  }
+
   function strip(c, lo, hi, top, bottom, fill) {
     c.fillStyle = fill;
     c.beginPath();
     c.moveTo(screenX(lo, top), top);
     c.lineTo(screenX(hi, top), top);
+    const deckJoint = top < 230 && bottom > 230, foulJoint = top < FOUL && bottom > FOUL;
+    if (deckJoint) c.lineTo(screenX(hi, 230), 230);
+    if (foulJoint) c.lineTo(hi, FOUL);
     c.lineTo(screenX(hi, bottom), bottom);
     c.lineTo(screenX(lo, bottom), bottom);
+    if (foulJoint) c.lineTo(lo, FOUL);
+    if (deckJoint) c.lineTo(screenX(lo, 230), 230);
     c.closePath();
     c.fill();
   }
+
+  function alley(c) {
+    c.fillStyle = pal.bg;
+    c.fillRect(view.x0, view.y0, view.x1 - view.x0, view.y1 - view.y0);
+
+    // Panneaux du fond. Le portique et ses pieds encadrent la piste.
+    c.fillStyle = '#1a4147';
+    c.fillRect(view.x0, 175, view.x1 - view.x0, 150);
+    c.fillStyle = '#163239';
+    c.fillRect(view.x0, 308, view.x1 - view.x0, view.y1 - 308);
+    c.fillStyle = '#245059';
+    c.fillRect(view.x0, 206, view.x1 - view.x0, 3);
+    c.fillRect(view.x0, 290, view.x1 - view.x0, 2);
+    for (const x of [30, 370]) {
+      rect(c, x - 7, 217, 14, 63, 7, '#123239');
+      rect(c, x - 3, 224, 6, 43, 3, '#4b7978');
+    }
+
+    rect(c, 60, 170, 280, 79, [22, 22, 4, 4], INK);
+    rect(c, 99, 143, 9, 26, 3, INK);
+    rect(c, 292, 143, 9, 26, 3, INK);
+    rect(c, 68, 165, 264, 68, [18, 18, 4, 4], BRASS);
+    rect(c, 74, 170, 252, 61, [14, 14, 2, 2], '#3d6a69');
+    rect(c, 83, 184, 234, 50, [10, 10, 0, 0], '#0b2229');
+    rect(c, 90, 189, 220, 48, [6, 6, 0, 0], '#264247');
+    c.fillStyle = '#9eb0a2';
+    c.fillRect(91, 191, 218, 2);
+
+    strip(c, 20, 380, DECK, view.y1, INK);
+    strip(c, 26, 374, DECK, view.y1, '#436765');
+    strip(c, 32, 368, DECK, view.y1, '#203e42');
+    strip(c, 40, 360, DECK, view.y1, '#142f36');
+    strip(c, 49, 351, DECK, view.y1, BRASS);
+    strip(c, 52, 348, DECK, LINE, '#d18e59');
+    strip(c, 52, 348, LINE, view.y1, '#365e5f');
+    strip(c, 56, 344, LINE + 4, view.y1, '#477270');
+
+    for (let i = 0; i < 16; i++) {
+      const left = 55 + i * 18.125;
+      strip(c, left, left + 17.45, DECK, LINE, MAPLE[i % MAPLE.length]);
+      // Des joints décalés et quelques traits fins animent le parquet sans gêner les repères.
+      const seam = 325 + (i * 59) % 239;
+      strip(c, left + 0.8, left + 17.1, seam, seam + 1.2, '#c78957');
+      strip(c, left + 3, left + 3.65, 253 + (i * 41) % 170, 278 + (i * 41) % 170, '#f8ce99');
+      strip(c, left + 12, left + 12.65, 398 + (i * 31) % 132, 439 + (i * 31) % 132, '#d9a16c');
+    }
+    strip(c, 54, 346, LINE - 3, LINE + 3, '#a55c47');
+    strip(c, 54, 346, LINE - 3, LINE - 1, '#ffdcaa');
+
+    for (let i = -3; i <= 3; i++) {
+      const y = 440 + Math.abs(i) * 11, x = screenX(CENTER + i * 28, y);
+      c.fillStyle = '#a96a4d';
+      c.beginPath();
+      c.moveTo(x, y - 5);
+      c.lineTo(x + 4, y + 3);
+      c.lineTo(x, y + 2);
+      c.lineTo(x - 4, y + 3);
+      c.closePath();
+      c.fill();
+      disk(c, CENTER + i * 28, LINE + 34, i ? 1.8 : 2.5, 1.4, '#a1bbb0');
+    }
+  }
+
+  function scoreboard(c) {
+    rect(c, 51, 100, 298, 58, 13, '#0c242a');
+    rect(c, 51, 96, 298, 57, 13, '#77948a');
+    rect(c, 54, 98, 292, 53, 11, '#203f44');
+
+    for (let i = 0; i < FRAMES; i++) {
+      const x = 61 + i * 56, active = i === g.frame, result = g.results[i];
+      rect(c, x, 103, 54, 42, 6, active ? '#f5cb84' : '#193238');
+      label(c, String(i + 1), x + 27, 114, 10, active ? '#704323' : '#a2bbb5', null);
+      c.fillStyle = active ? '#daad69' : '#395b5e';
+      c.fillRect(x + 5, 122, 44, 1);
+      c.fillRect(x + 27, 124, 1, 16);
+
+      const strike = result?.mark === '×';
+      const rolls = strike ? ['×', null] : [result?.rolls[0], result?.mark || result?.rolls[1]];
+      for (let roll = 0; roll < 2; roll++) {
+        const value = rolls[roll], left = x + 14 + roll * 26;
+        if (value != null) label(c, String(value), left, 133, 13, active ? INK : IVORY, null);
+        else if (active && g.phase === 'ready' && roll === g.roll) disk(c, left, 133, 2.4, 2.4, '#74472c');
+        else if (!strike) disk(c, left, 133, 1.4, 1.4, active ? '#bb8e54' : '#54777a');
+      }
+    }
+  }
+
   function pin(c, p) {
     const x = screenX(p.x, p.y), s = scale(p.y);
     c.save();
     c.translate(x, p.y);
     c.scale(s, s);
-    disk(c, 3, 0, 12 + 8 * p.fall, 5, '#a76c5c');
-    c.rotate((p.vx < 0 ? -1 : 1) * p.fall * 1.45);
-    disk(c, 0, -10, 12, 14, '#e6cbed');
-    disk(c, -2, -12, 9, 12, '#fff7ef');
-    disk(c, 0, -24, 6, 10, '#e6cbed');
-    disk(c, -1.5, -27, 5, 8, '#fff7ef');
-    c.fillStyle = '#bd3270';
-    c.fillRect(-6, -24, 12, 4);
+    disk(c, 4 + 9 * p.fall, 0, 12 + 10 * p.fall, 4.6, '#bc7a55');
+    c.rotate((p.vx < 0 ? -1 : 1) * p.fall * 1.43);
+    c.beginPath();
+    c.moveTo(-7, -1);
+    c.bezierCurveTo(-13, -6, -13, -16, -8, -21);
+    c.bezierCurveTo(-3, -25, -8, -29, -6, -35);
+    c.bezierCurveTo(-4, -42, 5, -42, 7, -35);
+    c.bezierCurveTo(9, -29, 4, -25, 9, -21);
+    c.bezierCurveTo(14, -16, 13, -5, 7, -1);
+    c.quadraticCurveTo(0, 2, -7, -1);
+    c.fillStyle = '#c3cec5';
+    c.fill();
+    c.clip();
+    disk(c, -3.5, -23.5, 12.5, 23.5, '#fff6df');
+    rect(c, -10, -28, 20, 2.4, 1, '#c94b37');
+    rect(c, -10, -24.5, 20, 2.4, 1, '#a2382d');
+    disk(c, -6, -13, 2.8, 5.2, '#ffffff');
     c.restore();
   }
-  function ball(c, b, t) {
-    const x = screenX(b.x, b.y), s = scale(b.y), r = BALL * s;
-    disk(c, x + 4 * s, b.y + 2, r * 1.2, r * 0.44, '#935f63');
-    dome(c, x, b.y - r * 0.57, r, b.gutter ? '#795d8d' : '#5d4de5');
-    const spin = b.spin || 0, cy = b.y - (0.68 + 0.23 * Math.cos(spin)) * r;
-    disk(c, x + r * 0.25, cy, r * 0.12, r * 0.11, '#251947');
-    disk(c, x + r * 0.48, cy + r * 0.13, r * 0.11, r * 0.1, '#251947');
-    disk(c, x + r * 0.15, cy + r * 0.27, r * 0.1, r * 0.09, '#251947');
-    if (b === g.ball || g.phase !== 'ready') return;
-    c.strokeStyle = light(pal.accent, 0.45);
-    c.lineWidth = 2;
+
+  function ball(c, b) {
+    const x = screenX(b.x, b.y), s = scale(b.y);
+    const r = BALL * s;
+    const y = b.y - r;
+    const spin = b.spin || 0;
+    disk(c, x + 4 * s, b.y + 1.5, r * 1.25, r * 0.33, '#a56848');
+    c.save();
     c.beginPath();
-    c.arc(x, b.y - r * 0.6, r + 7 + Math.sin(t * 4) * 2, 0, TAU);
+    c.arc(x, y, r, 0, TAU);
+    c.fillStyle = b.gutter ? '#294956' : '#155d65';
+    c.fill();
+    c.clip();
+    disk(c, x - r * 0.34, y - r * 0.38, r * 1.05, r * 1.05, b.gutter ? '#4c747a' : '#2d9292');
+    c.translate(x, y);
+    c.rotate(spin * 0.65);
+    c.scale(r, r);
+    c.strokeStyle = '#81bbb0';
+    c.lineWidth = 0.086;
+    c.beginPath();
+    c.moveTo(-1.1, 0.5);
+    c.bezierCurveTo(-0.15, 0.12, -0.75, -0.26, 1.1, -0.62);
+    c.moveTo(-1.1, 0.38);
+    c.bezierCurveTo(-0.32, 0.05, -0.86, -0.45, 0.96, -0.76);
     c.stroke();
+    disk(c, 0.18, -0.43, 0.13, 0.12, INK);
+    disk(c, 0.48, -0.32, 0.13, 0.12, INK);
+    disk(c, 0.21, -0.1, 0.16, 0.14, INK);
+    c.restore();
+    disk(c, x - r * 0.51, y - r * 0.51, r * 0.21, r * 0.12, '#b8e1cc');
   }
-  function draw(c, t) {
-    c.fillStyle = pal.bg;
-    c.fillRect(view.x0, view.y0, view.x1 - view.x0, view.y1 - view.y0);
-    const stars = [[34, 143], [77, 98], [325, 113], [368, 147], [29, 262], [369, 258], [42, 474], [350, 453], [17, 565], [384, 572]];
-    for (const [x, y] of stars) disk(c, x, y, 1.8, 1.8, light(pal.bg, 0.42 + 0.18 * Math.sin(x + t * 2)));
-    disk(c, CENTER, 190, 164, 43, '#362654');
-    disk(c, CENTER, 184, 152, 30, '#503376');
-    for (let i = -3; i <= 3; i++) {
-      const x = CENTER + i * 36;
-      disk(c, x, 173 + i * i * 0.7, 5, 5, i === g.frame - 2 ? pal.accent : '#9f73ba');
-    }
-    strip(c, 29, 371, 199, view.y1, '#281c48');
-    strip(c, 41, 359, 199, view.y1, GUTTER);
-    strip(c, CENTER - HALF, CENTER + HALF, 199, view.y1, WOOD);
-    for (let i = -6; i < 6; i++) {
-      const x = CENTER + i * 24;
-      strip(c, x + 1, x + 23, 200, view.y1, i % 2 ? '#ffdca5' : '#f6c186');
-    }
-    strip(c, CENTER - HALF, CENTER + HALF, FOUL + 10, FOUL + 14, '#c4776f');
-    for (let i = -2; i <= 2; i++) {
-      const x = screenX(CENTER + i * 36, 457);
-      c.fillStyle = '#ad6961';
-      c.beginPath();
-      c.moveTo(x, 451);
-      c.lineTo(x + 5, 462);
-      c.lineTo(x - 5, 462);
-      c.fill();
-    }
 
-    for (let i = 0; i < FRAMES; i++) {
-      const x = 88 + 56 * i, res = g.results[i];
-      c.fillStyle = i === g.frame ? '#6d468d' : '#3e285e';
-      c.beginPath();
-      c.roundRect(x - 24, 109, 48, 36, 11);
-      c.fill();
-      const result = res?.mark || res?.rolls.join(' · ');
-      label(c, result || String(i + 1), x, 127, result ? 15 : 13, i === g.frame ? STARS : '#dbc3ef', null);
-    }
-
-    if (g.aim && g.aim.y - g.aim.toY > 16) {
-      const { slope } = shot(g.aim.toX, g.aim.toY);
-      for (let y = FOUL - 30; y >= HEAD + 15; y -= 21) {
+  function guide(c, t) {
+    if (g.aim && g.aim.y - g.aim.toY >= 16) {
+      const { slope, speed } = shot(g.aim.toX, g.aim.toY);
+      const power = clamp((speed - 300) / 315, 0, 1);
+      for (let y = FOUL - 31; y >= HEAD + 12; y -= 19) {
         const x = CENTER + (FOUL - y) * slope;
-        if (Math.abs(x - CENTER) > HALF - BALL) break;
-        disk(c, screenX(x, y), y, 3.6, 3, '#6c46a5');
+        if (Math.abs(x - CENTER) >= HALF - BALL) break;
+        const size = scale(y) * lerp(2.6, 4.3, power);
+        disk(c, screenX(x, y), y, size, size * 0.7, '#18545b');
+      }
+      for (let i = 0; i < 5; i++) {
+        rect(c, 167 + i * 14, 615, 11, 3, 1.5, i / 5 < power ? IVORY : '#78948a');
+      }
+      return;
+    }
+    if (g.frame || g.roll || g.aim) return;
+    const u = ease(t % 1.25 / 1.25);
+    const y = 538 - 20 * u;
+    c.save();
+    c.globalAlpha = Math.sin(Math.PI * u) * 0.8;
+    c.strokeStyle = '#17535a';
+    c.lineWidth = 3.2;
+    c.lineJoin = 'round';
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(CENTER - 7, y + 6);
+    c.lineTo(CENTER, y);
+    c.lineTo(CENTER + 7, y + 6);
+    c.stroke();
+    c.restore();
+  }
+
+  function draw(c, t) {
+    alley(c);
+    scoreboard(c);
+    if (g.phase === 'ready') guide(c, t);
+    const moving = g.ball && g.ball.y > DECK;
+    // Une boule déjà passée derrière une quille se dessine avant celle-ci.
+    let drawBall = moving;
+    for (const p of g.pins.slice().sort((a, b) => a.y - b.y)) {
+      if (drawBall && g.ball.y < p.y) {
+        ball(c, g.ball);
+        drawBall = false;
+      }
+      if (p.y > DECK) pin(c, p);
+    }
+    if (drawBall) ball(c, g.ball);
+    if (g.phase === 'ready') ball(c, { x: CENTER, y: FOUL });
+
+    if (g.call) {
+      const { mark, points } = g.results[g.frame];
+      const y = 367 + 5 * (1 - ease(clamp(g.wait / 0.18, 0, 1)));
+      const width = points ? 212 : 154;
+      const x = CENTER - width / 2;
+      rect(c, x, y, width, 42, 12, '#ba7b50');
+      rect(c, x, y - 4, width, 42, 12, mark ? IVORY : INK);
+      label(c, g.call, points ? CENTER - 29 : CENTER, y + 17, mark ? 19 : 15, mark ? INK : IVORY, null);
+      if (points) {
+        rect(c, x + width - 68, y + 3, 60, 28, 8, mark ? '#f1c381' : '#355a5c');
+        label(c, '+' + points, x + width - 38, y + 17, 15, mark ? INK : IVORY, null);
       }
     }
-    for (const p of g.pins.slice().sort((a, b) => a.y - b.y)) {
-      if (p.y > 186) pin(c, p);
-    }
-    if (g.ball ? g.ball.y > 190 : g.phase === 'ready') ball(c, g.ball || { x: CENTER, y: FOUL }, t);
-    if (g.phase === 'ready' && !g.frame && !g.roll && !g.aim) {
-      const u = ease((t % 1.6) / 1.6);
-      const y = 545 - 36 * u;
-      c.strokeStyle = dark(GUTTER, 0.35);
-      c.lineWidth = 4;
-      c.lineCap = 'round';
-      c.lineJoin = 'round';
-      c.beginPath();
-      c.moveTo(CENTER - 8, y + 8);
-      c.lineTo(CENTER, y);
-      c.lineTo(CENTER + 8, y + 8);
-      c.stroke();
-    }
-    if (g.call) label(c, g.call, CENTER, 373, 30, pal.accent);
   }
   return { g, hint: [CENTER, FOUL + 32], keyboardStart: [CENTER, FOUL], down, move, up, cancel: () => { g.aim = null; }, update, draw };
 }

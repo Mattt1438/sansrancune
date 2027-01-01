@@ -33,7 +33,7 @@ export const GAMES = {
   chamboule: { name: 'Chamboule-tout', family: 'Arcade', rule: 'Tape où lancer, fais tout tomber.', gesture: 'tape', direct: true, perTry: true,
     pal: { ui: '#a81f30', bg: '#2c1a4d', ink: '#ffffff', accent: '#ffd23f', on: '#3a2500', land: '#fff3d6', sea: '#d8343f', high: '#38c6b4' }, load: () => import('./chamboule.js') },
   bowling: { name: 'Bowling', family: 'Arcade', rule: 'Glisse la boule vers les quilles.', gesture: 'glisse', direct: true,
-    pal: { bg: '#292046', ink: '#ffffff', accent: '#ffd477', on: '#302044', land: '#ffd396', sea: '#503376', high: '#fff7ef' }, load: () => import('./bowling.js') },
+    pal: { bg: '#16363d', ink: '#ffffff', accent: '#ffd694', on: '#16363d', land: '#edb573', sea: '#28565b', high: '#fff2d2' }, load: () => import('./bowling.js') },
   slalom: { name: 'Slalom géant', family: 'Arcade', unit: 'm', rule: 'Tape pour tourner, frôle les piquets.', gesture: 'tape', direct: true,
     pal: { bg: '#efe8ff', ink: '#2a1660', accent: '#d11a3c', on: '#ffffff', land: '#ffffff', sea: '#c9b8f2', high: '#ff8a9c' }, load: () => import('./slalom.js') },
   hockey: { name: 'Gardien givré', family: 'Arcade', rule: 'Glisse le gardien, arrête les rondelles.', gesture: 'glisse',

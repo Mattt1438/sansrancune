@@ -111,6 +111,10 @@ dialog .crown.big{display:block;width:84px;height:66px;margin:0 auto 12px;color:
 #ready.again p{display:none}
 #ready p{margin:0;width:min(330px,calc(100% - 40px));padding:14px 18px;border-radius:20px;background:#1b1035;color:#fff;text-align:center;font-weight:700;font-size:17px;text-wrap:balance}
 .hand{width:46px;height:46px;border-radius:50%;background:#fff;border:6px solid #1b1035;opacity:.95;animation:tap 1s infinite ease-in-out}
+#stage[data-game=bowling]{--bowling-panel:#10282e}
+#stage[data-game=bowling] :is(#hud .round,#side:not(.low),#ready p){background:var(--bowling-panel);box-shadow:inset 0 0 0 1px #557c78;color:#fff2d2}
+#stage[data-game=bowling] #score{color:#fff2d2;-webkit-text-stroke-color:var(--bowling-panel)}
+#stage[data-game=bowling] .hand{border-color:var(--bowling-panel);background:#fff2d2}
 .hand.at{position:fixed;margin:-23px}
 [data-gesture=glisse] .hand{animation:swipe 1.7s infinite ease-in-out}
 [data-gesture=tire] .hand{animation:pull 1.7s infinite ease-in}

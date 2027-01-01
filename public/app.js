@@ -566,7 +566,7 @@ async function start(g = game, d = day, lab = false) {
   Snd.ensure();                            // le chargement a pu durer assez pour endormir le son
   const again = lab ? run?.g === g : S.days[d]?.game === g.id;
   run = null; held.clear(); if (dlg.open) close();
-  $('home').hidden = true; $('stage').hidden = false; scrollTo(0, 0);
+  $('home').hidden = true; $('stage').dataset.game = g.id; $('stage').hidden = false; scrollTo(0, 0);
   paint(g); resize(); cv.style.visibility = '';
   const tries = lab ? labTries++ : S.days[d]?.game === g.id ? S.days[d].tries : 0;
   const base = lab && !window.__bench ? Math.random() * 2 ** 32 : seedOf(d);   // l'entraînement ne révèle pas la carte du jour
