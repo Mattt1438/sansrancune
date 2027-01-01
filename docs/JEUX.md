@@ -14,7 +14,7 @@ On reprend des **genres**, jamais un jeu existant : pas de nom, de personnage, d
 6. **La version** : même numéro dans `VERSION` de `public/app.js` et de `public/sw.js`, plus une ligne en tête de `NEWS`. Puis `node --test test/base.test.mjs`.
 7. **Où le jeu se joue** :
    - **À l'entraînement seulement** : l'étape normale pour un jeu neuf. Il n'y a rien de plus à faire. Absent de `SEASONS`, il apparaît en tête de « S'entraîner » avec l'étiquette « À l'essai », hors classement. Les règles peuvent encore changer, et les avis des joueurs disent s'il est prêt. Il peut y rester aussi longtemps qu'il le faut.
-   - **Dans une saison** : quand le propriétaire le décide. L'ajouter à une saison qui n'a pas commencé, ou en créer une, publiée au moins deux jours avant son début. Jamais dans une saison entamée. Changer une liste rebat tout son ordre : revérifier l'écart entre deux passages d'un même jeu. Ensuite, plus de changement de règles le jour où il est joué.
+   - **Dans une saison** : quand le propriétaire le décide. L'ajouter à une liste de `SEASONS` qui n'a pas commencé, ou en créer une (18 jeux au moins), publiée au moins deux jours avant son début. Jamais dans une liste entamée. Changer une liste rebat tout son ordre : revérifier l'écart entre deux passages d'un même jeu. Ensuite, plus de changement de règles le jour où il est joué.
 
 ## Barre de qualité
 

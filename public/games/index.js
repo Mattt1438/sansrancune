@@ -106,7 +106,10 @@ export function gameOf(day) {
   const s = SEASONS.findLast(s => s.from <= day) || SEASONS[0], n = s.games.length;
   const i = Math.max(0, dayNum(day) - dayNum(s.from)), order = c => rng(s.from + c * 7919).shuffle(s.games);
   const c = Math.floor(i / n), o = order(c);
-  if (c && n > 2 && o[0] === order(c - 1).at(-1)) [o[0], o[1]] = [o[1], o[0]];  // jamais deux jours de suite le même (le dernier ne bouge pas)
+  if (c) {   // jamais deux fois le même dans une semaine : un jeu des 6 derniers jours attend son tour. Il faut 18 jeux, pour que la fin de l'ordre ne bouge pas.
+    const vus = order(c - 1).slice(-6), tard = o.slice(0, 6).filter(g => vus.includes(g)), l = o.filter(g => !tard.includes(g));
+    l.splice(6, 0, ...tard); return l[i % n];
+  }
   return o[i % n];
 }
 // Pas encore dans une saison : à l'entraînement seulement.
