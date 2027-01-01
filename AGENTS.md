@@ -51,11 +51,26 @@
 ```bash
 npx wrangler@4 d1 migrations apply sansrancune --local
 npx wrangler@4 dev --port 8787
-API=http://localhost:8787 node --test test/base.test.mjs
+API=http://localhost:8787 CHROME=<chemin de Chrome> node --test test/base.test.mjs
 node test/voir.mjs essaim --at 0,3,10,30
 ```
 
 Le bouton « S'entraîner » ouvre tous les jeux, même pas encore sortis, hors classement et avec une carte au hasard. L'adresse `/#labo` ouvre cette liste directement.
+
+### Tests
+
+Un test a du sens s'il échoue quand un joueur verrait un problème, et seulement dans ce cas.
+
+- **Nommer la panne d'abord** : « si ça casse, le joueur voit… ». Pas de panne à nommer, pas de test. Le nom du test dit le comportement attendu.
+- **Le voir échouer** : sur l'ancien code pour un bug, en cassant exprès la ligne testée pour une nouveauté. Un test jamais vu rouge ne prouve rien. Dire dans la PR comment il a échoué.
+- **Bug corrigé = un test qui le reproduit**, par le même chemin que le joueur.
+- **Tester le cas ordinaire et le cas vide**, pas seulement le cas réussi : aucun badge, aucun rival, hors ligne, entraînement. Le « null » de la v35 s'affichait à presque chaque partie : seul le calcul des badges était testé, jamais l'écran.
+- **Au bon endroit** : une règle ou un calcul par sa fonction, le serveur par l'API, un écran dans le navigateur (`demarrage` dans `test/voir.mjs`). Tout écran modifié se parcourt et se regarde en capture avant la PR.
+- **Vérifier le résultat, pas le code** : ne pas recopier le calcul dans le test, ni chercher un mot dans la source, sauf pour ce qui ne se vérifie pas autrement (fichiers en cache).
+- **Pas de test pour** un texte, une couleur ou un réglage qu'on changera exprès, ni pour une migration de clôture, qui ne sert qu'une fois : l'essayer avec `--local`, puis le dire dans la PR.
+- **Peu et stable** : compléter un test existant avant d'en ajouter un. Rien qui dépende du hasard sans graine, de l'heure ou d'une attente fixe.
+- **Ne jamais affaiblir, sauter ou supprimer un test pour passer au vert.** Si la règle a changé exprès, changer le test et l'expliquer dans la PR.
+- **Lire les tests sautés** : sans `API` ou sans `CHROME`, ceux de l'API et du navigateur sont sautés sans échouer. Un résultat avec des tests sautés n'est pas « tout au vert ».
 
 ---
 
