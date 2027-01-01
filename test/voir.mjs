@@ -30,15 +30,31 @@ try {
     else if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') errors.push(m.params.entry.text + ' ' + (m.params.entry.url || '')); };
   const cdp = (method, params = {}) => new Promise((ok, ko) => { wait.set(++n, [ok, ko]); ws.send(JSON.stringify({ id: n, method, params })); });
   const run = async f => { const r = await cdp('Runtime.evaluate', { expression: f, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
-  await cdp('Runtime.enable'); await cdp('Log.enable'); await cdp('Page.enable');
+  await cdp('Runtime.enable'); if (id !== 'demarrage') await cdp('Log.enable'); await cdp('Page.enable');
   await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: 'navigator.vibrate = () => true; window.__bench = true' });   // bloqué par Chrome sans vrai toucher
+  if (id === 'demarrage') {
+    await cdp('Emulation.setTouchEmulationEnabled', { enabled: true });
+    await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('sansrancune.v1', JSON.stringify({ name: 'Test', news: 9999, sentName: 'Test' }))` });
+  }
   await cdp('Page.navigate', { url: `http://localhost:${srv.address().port}/` });
   for (let i = 0; i < 100 && !(await run('!!window.__orbis').catch(() => 0)); i++) await new Promise(r => setTimeout(r, 100));
   await mkdir(out, { recursive: true });
   await run('document.fonts.ready.then(() => 1)');
   const shot = async name => { const r = await cdp('Page.captureScreenshot', { format: 'png' }), f = join(out, name + '.png'); await writeFile(f, Buffer.from(r.data, 'base64')); console.log(f); };
-  if (id === 'accueil') { await new Promise(r => setTimeout(r, 800)); await shot('accueil'); }
+  if (id === 'demarrage') {
+    if (!await run('!!window.__orbis')) throw new Error('Initialisation de l’application bloquée');
+    const point = await run(`(() => {
+      const { x, y, width, height } = document.querySelector('#play').getBoundingClientRect();
+      return { x: x + width / 2, y: y + height / 2 };
+    })()`);
+    await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+    await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    const started = "!!window.__orbis.run?.game && !document.querySelector('#stage').hidden && document.querySelector('#home').hidden";
+    for (let i = 0; i < 50 && !await run(started); i++) await new Promise(r => setTimeout(r, 100));
+    if (!await run(started)) throw new Error('Le bouton Jouer ne lance pas la partie');
+  }
+  else if (id === 'accueil') { await new Promise(r => setTimeout(r, 800)); await shot('accueil'); }
   else {
     // La boucle réelle est figée (paused) : seul le robot fait avancer le temps, donc le résultat est reproductible.
     await run(`(async () => { const O = __orbis; await O.start(O.GAMES[${JSON.stringify(id)}], ${day}, true); if (!O.run) throw new Error('jeu non chargé'); const b = await import('/test/bots/${bot}').catch(() => null);

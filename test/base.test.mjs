@@ -453,3 +453,7 @@ test('migration 0017 : seule l’idée acceptée des badges passe à faite', () 
 test('démarrage : le navigateur peut analyser le script principal', () => {
   execFileSync(process.execPath, ['--check', 'public/app.js']);
 });
+
+test('mobile : toucher Jouer ouvre le jeu du jour', { skip: !process.env.CI && !process.env.CHROME }, () => {
+  execFileSync(process.execPath, ['test/voir.mjs', 'demarrage'], { timeout: 45000 });
+});
